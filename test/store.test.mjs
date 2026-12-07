@@ -129,6 +129,36 @@ test('preview selection mapping crosses inline HTML and Markdown formatting', ()
   const largeRange = store.findPreviewRange(largeHtml, 'Hello world', 'html')
   assert.ok(largeRange)
   assert.equal(largeHtml.slice(largeRange.from, largeRange.to), 'Hello <b>world</b>')
+
+  const table = '| Name | Value |\n| --- | --- |\n| A | B |'
+  assert.ok(store.findPreviewRange(table, 'Name Value', 'markdown'))
+  const ordered = '1. one\n2. two'
+  assert.ok(store.findPreviewRange(ordered, 'one two', 'markdown'))
+  const image = 'before ![alt](x.png) after'
+  assert.ok(store.findPreviewRange(image, 'before after', 'markdown'))
+})
+
+test('full-document summary is appended instead of replacing the document', async () => {
+  const originalFetch = globalThis.fetch
+  globalThis.fetch = async () => new Response(JSON.stringify({
+    ok: true,
+    text: 'Short summary',
+    provider: 'test',
+    model: 'test',
+  }), { status: 200, headers: { 'content-type': 'application/json' } })
+  try {
+    store.newFile()
+    const doc = store.activeDoc()
+    store.updateDocContent(doc.id, 'Original body that must stay.', null, null, { line: 1, column: 1 })
+    await store.runAI('summarize', { scope: 'append' })
+    const content = store.activeDoc().content
+    assert.match(content, /Original body that must stay\./)
+    assert.match(content, /Short summary/)
+    assert.ok(content.endsWith('Short summary'))
+    assert.equal(store.getState().review?.scope, 'append')
+  } finally {
+    globalThis.fetch = originalFetch
+  }
 })
 
 test('typing a custom instruction cannot combine with a preset action', async () => {

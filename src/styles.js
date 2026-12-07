@@ -69,6 +69,11 @@ export const CSS = `
   color-scheme:dark;
 }
 .np-root *{box-sizing:border-box}
+.np-root.np-focus-mode{position:fixed;inset:0;z-index:9999;width:100vw;height:100vh;border-radius:0}
+.np-root.np-focus-mode .np-topbar,
+.np-root.np-focus-mode .np-tabs,
+.np-root.np-focus-mode .np-ai{display:none!important}
+.np-root.np-focus-mode .np-main{min-height:0}
 .np-root button,.np-root input,.np-root textarea,.np-root select{font:inherit;color:inherit}
 .np-root button{cursor:pointer}
 

@@ -398,13 +398,13 @@ const ASSOC_PRESETS = [
 ]
 
 const FULL_ACTIONS = [
-  ['polish', 'polish', 'descFullPolish'],
-  ['concise', 'concise', 'descFullConcise'],
-  ['proofread', 'proofreadFull', 'descFullProofread'],
-  ['restructure', 'restructure', 'descFullRestructure'],
-  ['summarize', 'summarize', 'descSummarize'],
-  ['outline', 'outline', 'descOutline'],
-  ['titles', 'titles', 'descTitles'],
+  ['polish', 'polish', 'descFullPolish', 'document'],
+  ['concise', 'concise', 'descFullConcise', 'document'],
+  ['expand', 'expandFull', 'descFullExpand', 'document'],
+  ['proofread', 'proofreadFull', 'descFullProofread', 'document'],
+  ['restructure', 'restructure', 'descFullRestructure', 'document'],
+  ['outline', 'outline', 'descOutline', 'document'],
+  ['summarize', 'summarize', 'descSummarize', 'append'],
 ]
 
 function FloatingBar({ doc }) {
@@ -553,13 +553,13 @@ function AIPanel({ doc }) {
           h('p', { className: 'np-ai-label', style: { flex: 1, margin: 0 } }, t('fullDocument')),
           h('span', { className: 'np-hint', style: { margin: 0 } }, t('clickToRun')),
         ),
-        h('div', { className: 'np-actions' }, FULL_ACTIONS.map(([key, label, desc]) => h('button', {
+        h('div', { className: 'np-actions' }, FULL_ACTIONS.map(([key, label, desc, scope]) => h('button', {
           type: 'button',
           key: 'full-' + key,
           className: 'np-action',
           disabled: state.ai.loading,
           title: t(desc),
-          onClick: () => runPreset(key, 'document'),
+          onClick: () => runPreset(key, scope || 'document'),
         }, t(label)))),
       ),
     ),
@@ -672,20 +672,36 @@ function MarkdownPreview({ doc }) {
       const selection = window.getSelection()
       if (!selection || selection.isCollapsed) return
       if (!event.currentTarget.contains(selection.anchorNode)) return
-      setPreviewSelection(selection.toString())
+      const wrap = event.currentTarget.closest('.np-editor-wrap') || event.currentTarget
+      const wrapRect = wrap.getBoundingClientRect()
+      setPreviewSelection(selection.toString(), {
+        left: event.clientX - wrapRect.left,
+        top: event.clientY - wrapRect.top + 8,
+      })
       setTimeout(() => markSelectionReady(doc.id), 0)
     },
     dangerouslySetInnerHTML: { __html: html },
   })
 }
 
-function HtmlPreview({ doc }) {
+function HtmlPreview({ doc, onToggleFocus }) {
+  const state = useNotepad()
   const frameRef = React.useRef(null)
+  const toggleFocusRef = React.useRef(onToggleFocus)
+  toggleFocusRef.current = onToggleFocus
   const [srcDoc, setSrcDoc] = React.useState('')
   const [frameSrc, setFrameSrc] = React.useState('')
   const [error, setError] = React.useState(null)
   const [loading, setLoading] = React.useState(true)
   const [imageMenu, setImageMenu] = React.useState(null)
+  const applyHtmlZoom = () => {
+    try {
+      const documentElement = frameRef.current?.contentDocument?.documentElement
+      if (!documentElement) return
+      const scale = Math.max(0.5, Math.min(3.2, (Number(getState().settings.fontSize) || 15) / 15))
+      documentElement.style.zoom = String(scale)
+    } catch {}
+  }
   React.useEffect(() => {
     const controller = new AbortController()
     const useDisk = !doc.dirty && !!doc.path
@@ -715,6 +731,9 @@ function HtmlPreview({ doc }) {
     }
   }, [doc.content, doc.path, doc.dirty, doc.hash])
   React.useEffect(() => {
+    applyHtmlZoom()
+  }, [state.settings.fontSize, frameSrc, srcDoc, loading])
+  React.useEffect(() => {
     try {
       frameRef.current?.contentWindow?.scrollTo(0, Math.max(0, Number(doc.scrollTop) || 0))
     } catch {}
@@ -733,11 +752,24 @@ function HtmlPreview({ doc }) {
       window.removeEventListener('keydown', key)
     }
   }, [imageMenu])
-  const capture = () => {
+  const capture = event => {
     try {
       const selection = frameRef.current?.contentWindow?.getSelection()
       if (selection && !selection.isCollapsed) {
-        setPreviewSelection(selection.toString())
+        let coords = null
+        if (event && event.type === 'mouseup' && Number.isFinite(event.clientX) && Number.isFinite(event.clientY)) {
+          const frame = frameRef.current
+          const wrap = frame?.closest('.np-editor-wrap')
+          if (frame && wrap) {
+            const frameRect = frame.getBoundingClientRect()
+            const wrapRect = wrap.getBoundingClientRect()
+            coords = {
+              left: frameRect.left + event.clientX - wrapRect.left,
+              top: frameRect.top + event.clientY - wrapRect.top + 8,
+            }
+          }
+        }
+        setPreviewSelection(selection.toString(), coords)
         setTimeout(() => markSelectionReady(doc.id), 0)
       }
     } catch {}
@@ -775,9 +807,27 @@ function HtmlPreview({ doc }) {
     try {
       const target = frameRef.current?.contentDocument
       if (!target) return
+      applyHtmlZoom()
       target.addEventListener('mousedown', clearSelectionReady)
       target.addEventListener('mouseup', capture)
       target.addEventListener('keyup', capture)
+      target.addEventListener('keydown', event => {
+        if (event.key !== 'F11' && event.code !== 'F11') return
+        event.preventDefault()
+        event.stopPropagation()
+        toggleFocusRef.current?.()
+      }, true)
+      target.addEventListener('wheel', event => {
+        if (!event.ctrlKey && !event.metaKey) return
+        event.preventDefault()
+        event.stopPropagation()
+        const current = Number(getState().settings.fontSize) || 15
+        const next = Math.max(8, Math.min(48, current + (event.deltaY < 0 ? 1 : -1)))
+        if (next !== current) {
+          persistSettings({ fontSize: next })
+          toast(t('zoom') + ' ' + next + 'px', 'info', 850)
+        }
+      }, { passive: false, capture: true })
       target.addEventListener('contextmenu', openImageMenu)
       target.addEventListener('scroll', () => {
         setImageMenu(null)
@@ -810,7 +860,7 @@ function HtmlPreview({ doc }) {
   )
 }
 
-export function EditorPane() {
+export function EditorPane({ onToggleFocus }) {
   const state = useNotepad()
   const doc = activeDoc()
   React.useEffect(() => { ensureInitialDoc() }, [])
@@ -900,7 +950,7 @@ export function EditorPane() {
               h('span', { className: 'np-preview-pill' }, h(EyeIcon, { size: 13 }), kind === 'html' ? t('htmlPreviewMode') : t('previewMode')),
             ),
             kind === 'html'
-              ? h(HtmlPreview, { doc })
+              ? h(HtmlPreview, { doc, onToggleFocus })
               : h(MarkdownPreview, { doc }),
           )
           : h(NotepadEditor, { doc, key: doc.id }),
@@ -951,6 +1001,19 @@ function NotepadAppInner() {
   const state = useNotepad()
   const doc = activeDoc()
   const rootRef = React.useRef(null)
+  const [focusMode, setFocusMode] = React.useState(false)
+  const focusModeRef = React.useRef(false)
+  focusModeRef.current = focusMode
+  const toggleFocusMode = React.useCallback(() => {
+    if (focusModeRef.current) {
+      setFocusMode(false)
+      if (document.fullscreenElement) document.exitFullscreen().catch(() => {})
+      return
+    }
+    setFocusMode(true)
+    const root = rootRef.current
+    if (root?.requestFullscreen) root.requestFullscreen().catch(() => {})
+  }, [])
   const sizeRef = React.useRef(state.settings.fontSize)
   sizeRef.current = state.settings.fontSize
   React.useEffect(() => {
@@ -967,6 +1030,22 @@ function NotepadAppInner() {
       active: current?.path || current?.name || null,
     }).catch(() => {})
   }, [])
+  React.useEffect(() => {
+    const onChange = () => {
+      if (!document.fullscreenElement) setFocusMode(false)
+    }
+    document.addEventListener('fullscreenchange', onChange)
+    return () => document.removeEventListener('fullscreenchange', onChange)
+  }, [])
+  React.useEffect(() => {
+    const onKeyDown = event => {
+      if (event.key !== 'F11' && event.code !== 'F11') return
+      event.preventDefault()
+      toggleFocusMode()
+    }
+    window.addEventListener('keydown', onKeyDown, true)
+    return () => window.removeEventListener('keydown', onKeyDown, true)
+  }, [toggleFocusMode])
   React.useEffect(() => {
     const node = rootRef.current
     if (!node) return
@@ -1015,7 +1094,7 @@ function NotepadAppInner() {
   }
   return h('div', {
     ref: rootRef,
-    className: 'np-root',
+    className: 'np-root' + (focusMode ? ' np-focus-mode' : ''),
     'data-theme': state.settings.theme,
     style: {
       '--np-font': cssFontStack(state.settings.fontFamily),
@@ -1031,7 +1110,7 @@ function NotepadAppInner() {
     h(Topbar),
     h(Tabs),
     state.ai.loading ? h('div', { className: 'np-loadingbar' }) : null,
-    h(EditorPane),
+    h(EditorPane, { onToggleFocus: toggleFocusMode }),
     h(StatusBar, { doc }),
     h(SelectionContextMenu),
     state.settingsOpen ? h(SettingsModal) : null,
@@ -1527,6 +1606,8 @@ function AboutModal() {
     ['Ctrl+F', t('find')],
     ['Ctrl+E', t('togglePreview')],
     ['Ctrl+滚轮', t('fontSize')],
+    [t('ctrlWheelHtml'), t('htmlPreviewZoom')],
+    ['F11', t('focusMode')],
     ['Ctrl+Alt+1…4', t('selection') + ' AI'],
   ]
   const infoText = [

@@ -2,6 +2,27 @@
 
 All notable changes to AI Notepad are documented here.
 
+## 1.3.8 — 2026-12-04
+
+- Ctrl+wheel (or Cmd+wheel) now zooms the whole rendered HTML preview, including when the iframe has focus; the zoom uses the same font-size setting as the rest of AI Notepad.
+
+## 1.3.7 — 2026-12-03
+
+- F11 now also works while the HTML preview iframe has focus; the iframe forwards the shortcut to the AI Notepad focus-mode handler.
+
+## 1.3.6 — 2026-11-30
+
+- Full-document actions now include **Enrich** (丰富).
+- **Summarize** (总结) appends its result after a separator at the end of the document instead of replacing the original.
+- **Restructure** now focuses on clearer structure and also generates or refreshes the document title and section headings; the separate Titles action was removed.
+- **Outline** was renamed to **Logic** (逻辑), with a prompt focused on logical order rather than heading levels.
+
+## 1.3.5 — 2026-11-30
+
+- F11 toggles browser fullscreen and normal display; unsupported environments show a short warning.
+- Empty autosave drafts are no longer offered for recovery, and empty recovery entries are removed from disk.
+- Marquee selection in Markdown and HTML previews now opens the same floating AI card as editor selections, anchored to the mouse release point.
+
 ## 1.3.4 — 2026-11-26
 
 - Added YAML/YML syntax highlighting in the editor using CodeMirror's YAML language support: keys, strings, comments, numbers, booleans, anchors, tags, document markers, and list punctuation are highlighted.

@@ -47,6 +47,7 @@ jobs:
         run: |
           pnpm run build
           pnpm test
+          pnpm run check:release
 
       - name: Pack
         run: |

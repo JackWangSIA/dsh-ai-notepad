@@ -2,7 +2,7 @@ url: https://github.com/JackWangSIA/dsh-ai-notepad
 name: JackWangSIA/dsh-ai-notepad
 category: docs
 description:
-  en: "AI-native text editor for DeepSeek Harness: crash-safe autosave, encoding-safe saves, paired selection AI, independent history, Markdown/HTML preview, and Windows file associations."
-  zh: "DeepSeek Harness 的 AI 原生文本编辑器：崩溃安全自动保存、编码保留、成对选区 AI、独立回退历史、Markdown/HTML 预览与 Windows 文件关联。"
+  zh: "DeepSeek Harness 的 AI 原生文本编辑器：YAML 语法高亮、崩溃安全自动保存、编码保留、成对选区 AI、独立回退历史、Markdown/HTML 预览、F11 专注模式与 Windows 文件关联。"
+  en: "AI-native text editor for DeepSeek Harness: YAML highlighting, crash-safe autosave, encoding-safe saves, paired selection AI, independent history, Markdown/HTML preview, F11 focus mode, and Windows file associations."
 icon: https://raw.githubusercontent.com/JackWangSIA/dsh-ai-notepad/main/assets/icon-180.png
 tarball: https://github.com/JackWangSIA/dsh-ai-notepad/releases/latest/download/dsh-ai-notepad.tgz

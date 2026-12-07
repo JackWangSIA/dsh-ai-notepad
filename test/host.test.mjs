@@ -188,6 +188,9 @@ test('host routes expose read/write, AI and inbox operations', async () => {
     const autosaveUpdated = await call('/autosave', { action: 'read', id: 'doc-autosave-test' })
     assert.equal(autosaveUpdated.json.content, '# Draft\n\nupdated text')
     await call('/autosave', { action: 'drop', id: 'doc-autosave-test' })
+    await call('/autosave', { action: 'save', id: 'doc-autosave-empty', name: 'empty.md', content: '' })
+    const emptyList = await call('/autosave', { action: 'list' })
+    assert.equal(emptyList.json.entries.some(item => item.id === 'doc-autosave-empty'), false)
 
     const read = await call('/read', { path: file })
     assert.equal(read.json.content, 'A\r\nB')

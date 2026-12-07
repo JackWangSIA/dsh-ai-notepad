@@ -38,6 +38,7 @@ const MESSAGES = {
     createFile: '新建文本',
     recent: '最近文件',
     aiEdit: 'AI 编辑',
+    fullscreenUnsupported: '当前环境不支持浏览器全屏，请使用系统窗口全屏。',
     selection: '当前选区',
     noSelection: '选中文字后可使用局部 AI 编辑',
     fullDocument: '全文处理',
@@ -45,6 +46,7 @@ const MESSAGES = {
     conciseLocal: '更精简',
     polish: '润色',
     expand: '更丰富',
+    expandFull: '丰富',
     restructure: '重构',
     proofread: '查语法',
     proofreadFull: '纠错',
@@ -54,9 +56,8 @@ const MESSAGES = {
     plain: '更易懂',
     advanced: '更高级',
     common: '查常识',
-    summarize: '内容总结',
-    outline: '逻辑梳理',
-    titles: '生成标题',
+    summarize: '总结',
+    outline: '逻辑',
     run: '运行',
     regenerate: '重新生成',
     accept: '接受修改',
@@ -84,10 +85,11 @@ const MESSAGES = {
     descCommon: '优先检查事实、逻辑和常识矛盾，而不是只改语法。',
     descFullPolish: '在不改变事实和结构的前提下改善全文表达。',
     descFullConcise: '压缩全文，删除重复和空话。',
+    descFullExpand: '在不改变原意的前提下补充细节、例子或论证。',
     descFullProofread: '检查并修正全文的错别字、语法和标点。',
-    descFullRestructure: '重排全文结构与段落顺序。',
-    descSummarize: '生成全文摘要并替换全文（可回退）。',
-    descOutline: '重排标题层级和章节结构。',
+    descFullRestructure: '重新组织章节、段落和标题，使结构更清晰，并生成或更新标题。',
+    descSummarize: '在全文末尾追加摘要，不覆盖原文。',
+    descOutline: '从逻辑角度整理全文，使论点、证据和段落关系更清楚。',
     descTitles: '为全文生成标题与小标题。',
     customPlaceholder: '输入自定义要求；Enter 运行，Shift+Enter 换行',
     loading: 'AI 正在处理…',
@@ -165,9 +167,9 @@ const MESSAGES = {
     featureSelectionTitle: '选区 AI',
     featureSelectionDesc: '只改选中区域，应用后可回看或退回',
     featureDocumentTitle: '全文 AI',
-    featureDocumentDesc: '润色、精简、总结、梳理结构、生成标题',
+    featureDocumentDesc: '润色、精简、丰富、纠错、结构重构、逻辑整理、追加总结',
     featurePreviewTitle: 'Markdown / HTML 预览',
-    featurePreviewDesc: 'Markdown 与 HTML 预览，相对 CSS/图片可加载',
+    featurePreviewDesc: 'Markdown / HTML 预览、预览选区 AI、HTML 整体缩放',
     featureAssocTitle: '跨平台原生集成',
     featureAssocDesc: 'Linux/macOS 选择器；Windows 当前用户级 Open With',
     featureModelTitle: '复用 Harness 模型',
@@ -175,8 +177,8 @@ const MESSAGES = {
     limitAssoc: 'Windows 默认应用仍受 UserChoice 哈希保护，注册 Open With 后需要手动选择一次“始终使用”。',
     limitEditor: '预览是快速查看模式，可通过右上角按钮或 Ctrl+E 回到编辑，不提供完整的 WYSIWYG 富文本编辑。',
     limitSize: '单文件读取上限 64 MiB（超过 16 MiB 会提示大文件）；全文 AI 上下文约 120k 字符，超长文档会截断中间上下文。',
-    aboutUpdateCurrent: '当前版本：YAML/YML 文本兼容与语法高亮；崩溃安全自动保存与会话恢复；Markdown 标题折叠和嵌套列表。',
-    aboutUpdatePrev: '此前版本：搜索式字体选择器、Ctrl+滚轮缩放、Markdown 预览、Windows 文件关联与启动器。',
+    aboutUpdateCurrent: '当前版本：YAML/YML 语法高亮；F11 文件区专注模式；HTML Ctrl+滚轮整体缩放；预览选区浮动 AI；全文丰富 / 逻辑 / 重构与追加总结；空草稿不提示恢复。',
+    aboutUpdatePrev: '此前版本：HTML iframe 内 F11、预览选区映射、Markdown 标题折叠与嵌套列表、搜索式字体选择器、Windows 文件关联与启动器。',
     fontSearch: '搜索字体…',
     fontRecommended: '推荐',
     fontAll: '全部字体',
@@ -187,6 +189,9 @@ const MESSAGES = {
     featureEncoding: '编码保留',
     featureAssoc: '原生文件集成',
     zoom: '字号',
+    focusMode: '专注模式',
+    htmlPreviewZoom: 'HTML 预览整体缩放',
+    ctrlWheelHtml: 'Ctrl+滚轮（HTML）',
     find: '查找',
     fileMenu: '文件',
     viewMenu: '视图',
@@ -267,6 +272,7 @@ const MESSAGES = {
     createFile: 'New text file',
     recent: 'Recent files',
     aiEdit: 'AI Edit',
+    fullscreenUnsupported: 'This environment does not allow browser fullscreen; use the system window fullscreen.',
     selection: 'Selection',
     noSelection: 'Select text to use local AI editing',
     fullDocument: 'Whole document',
@@ -274,6 +280,7 @@ const MESSAGES = {
     conciseLocal: 'More concise',
     polish: 'Polish',
     expand: 'Richer',
+    expandFull: 'Enrich',
     restructure: 'Restructure',
     proofread: 'Check grammar',
     proofreadFull: 'Proofread',
@@ -284,8 +291,7 @@ const MESSAGES = {
     advanced: 'More advanced',
     common: 'Check common sense',
     summarize: 'Summarize',
-    outline: 'Outline',
-    titles: 'Titles',
+    outline: 'Logic',
     run: 'Run',
     regenerate: 'Regenerate',
     accept: 'Accept',
@@ -313,10 +319,11 @@ const MESSAGES = {
     descCommon: 'Check facts, logic and common-sense contradictions, not only grammar.',
     descFullPolish: 'Improve the whole document while keeping facts and structure.',
     descFullConcise: 'Compress the whole document and remove repetition.',
+    descFullExpand: 'Add detail, examples or explanation without changing the meaning.',
     descFullProofread: 'Check and fix typos, grammar and punctuation throughout.',
-    descFullRestructure: 'Reorder the document structure and paragraphs.',
-    descSummarize: 'Generate a summary and replace the document (revertible).',
-    descOutline: 'Rework heading levels and section structure.',
+    descFullRestructure: 'Reorganise sections, paragraphs and headings for clearer structure, and generate or update titles.',
+    descSummarize: 'Append a summary to the end of the document without replacing it.',
+    descOutline: 'Organise the whole document from a logical perspective.',
     descTitles: 'Generate a title and section headings for the document.',
     customPlaceholder: 'Enter a custom instruction; Enter runs, Shift+Enter adds a line',
     loading: 'AI is working…',
@@ -394,9 +401,9 @@ const MESSAGES = {
     featureSelectionTitle: 'Selection AI',
     featureSelectionDesc: 'Only the selection changes; review or revert after applying',
     featureDocumentTitle: 'Document AI',
-    featureDocumentDesc: 'Polish, condense, summarize, outline, titles',
+    featureDocumentDesc: 'Polish, condense, enrich, proofread, restructure, logic, append summary',
     featurePreviewTitle: 'Markdown / HTML preview',
-    featurePreviewDesc: 'Markdown and HTML preview with relative CSS and images',
+    featurePreviewDesc: 'Markdown/HTML preview, preview-selection AI, whole-page HTML zoom',
     featureAssocTitle: 'Cross-platform native integration',
     featureAssocDesc: 'Linux/macOS pickers; Windows per-user Open With',
     featureModelTitle: 'Harness model',
@@ -404,8 +411,8 @@ const MESSAGES = {
     limitAssoc: 'Windows still protects the default-app choice with UserChoice. After registering Open With, choose “Always use” once.',
     limitEditor: 'Preview is a quick reading mode; use the top-right button or Ctrl+E to return to editing. It is not a full WYSIWYG editor.',
     limitSize: 'File read limit 64 MiB (files over 16 MiB show a large-file warning); document AI context about 120k characters; very long documents omit the middle context.',
-    aboutUpdateCurrent: 'Current: YAML/YML text compatibility and syntax highlighting, crash-safe autosave and session restore, foldable Markdown headings and nested lists.',
-    aboutUpdatePrev: 'Earlier: searchable font picker, Ctrl+wheel zoom, Markdown preview, Windows associations and launcher.',
+    aboutUpdateCurrent: 'Current: YAML/YML highlighting, F11 file-only focus mode, Ctrl+wheel HTML preview zoom, preview-selection AI card, document Enrich/Logic/Restructure and appended summary, empty-draft recovery filtering.',
+    aboutUpdatePrev: 'Earlier: F11 inside HTML iframe, preview-selection mapping, Markdown heading folding and nested lists, searchable font picker, Windows associations and launcher.',
     fontSearch: 'Search fonts…',
     fontRecommended: 'Recommended',
     fontAll: 'All fonts',
@@ -416,6 +423,9 @@ const MESSAGES = {
     featureEncoding: 'Encoding-safe',
     featureAssoc: 'Native file integration',
     zoom: 'Font size',
+    focusMode: 'Focus mode',
+    htmlPreviewZoom: 'HTML preview zoom',
+    ctrlWheelHtml: 'Ctrl+wheel (HTML)',
     find: 'Find',
     fileMenu: 'File',
     viewMenu: 'View',
@@ -985,6 +995,20 @@ function buildIndexedPreviewText(source, kind) {
           lineStart = true
           continue
         }
+        const lineEnd = source.indexOf('\n', i)
+        const lineText = source.slice(i, lineEnd < 0 ? source.length : lineEnd)
+        if (/^\s*(?:[-*_]\s*){3,}$/.test(lineText) ||
+            /^\s*\|?\s*:?-{3,}:?\s*(\|\s*:?-{3,}:?\s*)+\|?\s*$/.test(lineText)) {
+          i = lineEnd < 0 ? source.length : lineEnd + 1
+          lineStart = true
+          continue
+        }
+        const ordered = source.slice(i).match(/^\d+[.)]\s+/)
+        if (ordered) {
+          i += ordered[0].length
+          lineStart = false
+          continue
+        }
         if ('#>+-*'.includes(char)) {
           let j = i
           while (source[j] === char) j += 1
@@ -996,11 +1020,31 @@ function buildIndexedPreviewText(source, kind) {
         }
         lineStart = false
       }
+      if (source.startsWith('[ ] ', i) || source.startsWith('[x] ', i) || source.startsWith('[X] ', i)) {
+        i += 4
+        continue
+      }
+      if (char === '|') {
+        i += 1
+        continue
+      }
       if ('*_`~'.includes(char)) {
         i += 1
         continue
       }
       if (char === '!' && source[i + 1] === '[') {
+        let close = source.indexOf(']', i + 2)
+        if (close >= 0 && source[close + 1] === '(') {
+          let depth = 1
+          let end = close + 2
+          while (end < source.length && depth > 0) {
+            if (source[end] === '(') depth += 1
+            else if (source[end] === ')') depth -= 1
+            end += 1
+          }
+          i = end
+          continue
+        }
         i += 1
         continue
       }
@@ -1026,14 +1070,68 @@ function buildIndexedPreviewText(source, kind) {
   return { text: chars.join(''), starts, ends }
 }
 
+function mappedFromIndexed(indexed, from, to, offset = 0) {
+  const start = indexed.starts[from]
+  const end = indexed.ends[to - 1]
+  if (!Number.isInteger(start) || !Number.isInteger(end)) return null
+  return { from: start + offset, to: end + offset }
+}
+
+function findCompactIndexedRange(indexed, needle, offset = 0) {
+  const compactNeedle = needle.replace(/[^\p{L}\p{N}_]+/gu, '')
+  if (compactNeedle.length < 2) return null
+  const chars = []
+  const starts = []
+  const ends = []
+  for (let index = 0; index < indexed.text.length; index += 1) {
+    if (!/[\p{L}\p{N}_]/u.test(indexed.text[index])) continue
+    chars.push(indexed.text[index])
+    starts.push(indexed.starts[index])
+    ends.push(indexed.ends[index])
+  }
+  const at = chars.join('').indexOf(compactNeedle)
+  if (at === -1) return null
+  return mappedFromIndexed({ starts, ends }, at, at + compactNeedle.length, offset)
+}
+
+function findTokenIndexedRange(indexed, needle, offset = 0) {
+  const tokens = needle.match(/[\p{L}\p{N}_]+/gu) || []
+  if (tokens.length === 0) return null
+  const first = tokens[0]
+  const last = tokens[tokens.length - 1]
+  let search = 0
+  let best = null
+  let bestScore = -Infinity
+  while (search < indexed.text.length) {
+    const startAt = indexed.text.indexOf(first, search)
+    if (startAt < 0) break
+    const endAt = indexed.text.indexOf(last, startAt + first.length)
+    if (endAt >= 0) {
+      const span = endAt + last.length - startAt
+      const candidate = indexed.text.slice(startAt, endAt + last.length)
+      const tokenHits = tokens.filter(token => candidate.includes(token)).length
+      const score = tokenHits * 1000 - Math.abs(span - needle.length)
+      if (span <= needle.length * 5 + 200 && score > bestScore) {
+        bestScore = score
+        best = { from: startAt, to: endAt + last.length }
+      }
+    }
+    search = startAt + Math.max(1, first.length)
+  }
+  if (!best) return null
+  return mappedFromIndexed(indexed, best.from, best.to, offset)
+}
+
 function findIndexedRange(source, needle, kind, offset = 0) {
   const indexed = buildIndexedPreviewText(source, kind)
-  const at = indexed.text.indexOf(needle)
-  if (at === -1) return null
-  const from = indexed.starts[at]
-  const to = indexed.ends[at + needle.length - 1]
-  if (!Number.isInteger(from) || !Number.isInteger(to)) return null
-  return { from: from + offset, to: to + offset }
+  let at = indexed.text.indexOf(needle)
+  if (at !== -1) {
+    const direct = mappedFromIndexed(indexed, at, at + needle.length, offset)
+    if (direct) return direct
+  }
+  const compact = findCompactIndexedRange(indexed, needle, offset)
+  if (compact) return compact
+  return findTokenIndexedRange(indexed, needle, offset)
 }
 
 function findLargePreviewRange(source, needle, kind) {
@@ -1154,7 +1252,7 @@ function findTextRange(content, text, kind) {
   return findPreviewRange(source, needle, kind)
 }
 
-export function setPreviewSelection(text) {
+export function setPreviewSelection(text, coords = null) {
   const doc = activeDoc()
   if (!doc) return
   const value = String(text || '').trim()
@@ -1167,7 +1265,7 @@ export function setPreviewSelection(text) {
     from: range ? range.from : -1,
     to: range ? range.to : -1,
     text: value,
-    coords: null,
+    coords: coords || null,
     source: 'preview',
     unmapped: !range,
   })
@@ -1569,7 +1667,11 @@ function normalizeSelectionOutput(selected, output) {
 export async function runAI(action, options = {}) {
   const doc = activeDoc()
   if (!doc) return
-  const scope = options.scope === 'document' ? 'document' : 'selection'
+  const scope = options.scope === 'document'
+    ? 'document'
+    : (options.scope === 'append' ? 'append' : 'selection')
+  const isDocument = scope === 'document'
+  const isAppend = scope === 'append'
   const selection = doc.selection || { from: 0, to: 0, text: '' }
   if (scope === 'selection' && (!selection.text || selection.from === selection.to)) {
     toast(t('noSelection'), 'warn')
@@ -1592,13 +1694,13 @@ export async function runAI(action, options = {}) {
     instruction,
     scope,
     docId: doc.id,
-    from: scope === 'document' ? 0 : selection.from,
-    to: scope === 'document' ? doc.content.length : selection.to,
-    before: scope === 'document' ? doc.content : selection.text,
+    from: isDocument ? 0 : (isAppend ? doc.content.length : selection.from),
+    to: isDocument || isAppend ? doc.content.length : selection.to,
+    before: isDocument ? doc.content : (isAppend ? '' : selection.text),
     documentText: doc.content,
-    selectedText: scope === 'document' ? doc.content : selection.text,
-    beforeContext: scope === 'document' ? '' : doc.content.slice(0, selection.from),
-    afterContext: scope === 'document' ? '' : doc.content.slice(selection.to),
+    selectedText: isDocument || isAppend ? doc.content : selection.text,
+    beforeContext: isDocument || isAppend ? '' : doc.content.slice(0, selection.from),
+    afterContext: isDocument || isAppend ? '' : doc.content.slice(selection.to),
   }
   state.ai.loading = true
   state.ai.error = null
@@ -1619,7 +1721,9 @@ export async function runAI(action, options = {}) {
     }, { signal: controller.signal })
     const after = scope === 'selection'
       ? normalizeSelectionOutput(request.before, result.text)
-      : result.text
+      : isAppend
+        ? (request.documentText.trim() ? '\n\n---\n\n' : '') + result.text
+        : result.text
     const change = {
       kind: 'single',
       autoApplied: true,
@@ -2048,7 +2152,7 @@ export async function loadHostStatus() {
 export async function loadAutosaves() {
   try {
     const result = await api('/autosave', { action: 'list' })
-    state.autosaves = Array.isArray(result.entries) ? result.entries : []
+    state.autosaves = (Array.isArray(result.entries) ? result.entries : []).filter(item => Number(item.size) > 0)
     state.autosaveOpen = state.autosaves.length > 0
     emit({})
   } catch {
