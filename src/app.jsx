@@ -905,17 +905,6 @@ export function EditorPane({ onToggleFocus }) {
     window.addEventListener('keydown', handler)
     return () => window.removeEventListener('keydown', handler)
   }, [])
-  React.useEffect(() => {
-    if (!doc) return
-    const handler = event => {
-      if (doc.dirty) {
-        event.preventDefault()
-        event.returnValue = ''
-      }
-    }
-    window.addEventListener('beforeunload', handler)
-    return () => window.removeEventListener('beforeunload', handler)
-  }, [doc?.dirty])
 
   if (!doc) {
     return h('div', { className: 'np-main' }, h(EmptyState))
@@ -923,6 +912,16 @@ export function EditorPane({ onToggleFocus }) {
 
   const kind = previewKind(doc)
   const preview = !!kind && doc.preview
+  const modeButton = kind ? h('button', {
+    type: 'button',
+    className: 'np-mode-float np-mode-float-inline',
+    onClick: () => setPreview(doc.id, !doc.preview),
+    title: t('togglePreview') + ' (Ctrl+E)',
+  },
+    doc.preview ? h(EditIcon, { size: 13 }) : h(EyeIcon, { size: 13 }),
+    h('span', null, doc.preview ? t('edit') : t('preview')),
+    h('span', { className: 'np-kbd' }, 'Ctrl+E'),
+  ) : null
   return h('div', { className: 'np-main' },
     h('div', { className: 'np-editor-col' },
       doc.conflict ? h('div', { className: 'np-conflict' },
@@ -933,21 +932,14 @@ export function EditorPane({ onToggleFocus }) {
         h('button', { type: 'button', className: 'np-btn np-sm', onClick: () => saveDoc(doc.id, { saveAs: true }) }, t('saveAs')),
         h('button', { type: 'button', className: 'np-btn np-sm', onClick: () => overwriteDoc(doc.id) }, t('overwrite')),
       ) : null,
+      kind && !preview ? h('div', { className: 'np-editbar' }, modeButton) : null,
       h('div', { className: 'np-editor-wrap' },
-        kind ? h('button', {
-          type: 'button',
-          className: 'np-mode-float',
-          onClick: () => setPreview(doc.id, !doc.preview),
-          title: t('togglePreview') + ' (Ctrl+E)',
-        },
-          doc.preview ? h(EditIcon, { size: 13 }) : h(EyeIcon, { size: 13 }),
-          h('span', null, doc.preview ? t('edit') : t('preview')),
-          h('span', { className: 'np-kbd' }, 'Ctrl+E'),
-        ) : null,
         preview
           ? h('div', { className: 'np-preview-shell' + (kind === 'html' ? ' np-preview-shell-html' : '') },
             h('div', { className: 'np-previewbar' },
               h('span', { className: 'np-preview-pill' }, h(EyeIcon, { size: 13 }), kind === 'html' ? t('htmlPreviewMode') : t('previewMode')),
+              h('span', { className: 'np-grow' }),
+              modeButton,
             ),
             kind === 'html'
               ? h(HtmlPreview, { doc, onToggleFocus })
@@ -1020,7 +1012,7 @@ function NotepadAppInner() {
     ensureInitialDoc()
     loadHostStatus().then(async () => {
       loadFonts()
-      await loadAutosaves()
+      await loadAutosaves({ prompt: false })
       await restoreSession()
     })
     const current = activeDoc()

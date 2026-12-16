@@ -177,7 +177,7 @@ const MESSAGES = {
     limitAssoc: 'Windows 默认应用仍受 UserChoice 哈希保护，注册 Open With 后需要手动选择一次“始终使用”。',
     limitEditor: '预览是快速查看模式，可通过右上角按钮或 Ctrl+E 回到编辑，不提供完整的 WYSIWYG 富文本编辑。',
     limitSize: '单文件读取上限 64 MiB（超过 16 MiB 会提示大文件）；全文 AI 上下文约 120k 字符，超长文档会截断中间上下文。',
-    aboutUpdateCurrent: '当前版本：YAML/YML 语法高亮；F11 文件区专注模式；HTML Ctrl+滚轮整体缩放；预览选区浮动 AI；全文丰富 / 逻辑 / 重构与追加总结；空草稿不提示恢复。',
+    aboutUpdateCurrent: '当前版本：预览按钮移入独立顶栏不遮挡正文；正常重启静默保留未保存标签与草稿；仅异常丢失的会话外草稿提示恢复；YAML 高亮、F11 专注模式、HTML 缩放、选区 AI 与全文处理。',
     aboutUpdatePrev: '此前版本：HTML iframe 内 F11、预览选区映射、Markdown 标题折叠与嵌套列表、搜索式字体选择器、Windows 文件关联与启动器。',
     fontSearch: '搜索字体…',
     fontRecommended: '推荐',
@@ -203,7 +203,7 @@ const MESSAGES = {
     associationDefault: '打开 Windows 默认应用',
     associationOpenWith: '选择默认打开方式',
     autosaveTitle: '发现自动保存的内容',
-    autosaveHint: '上次退出前有未保存的修改。恢复后会作为新的未保存文档打开，不会直接覆盖原文件。',
+    autosaveHint: '检测到上次会话没有保留的恢复草稿。恢复后会作为新的未保存文档打开，不会直接覆盖原文件。',
     autosaveRestore: '恢复',
     autosaveDiscard: '丢弃',
     autosaveDiscardAll: '全部丢弃',
@@ -411,7 +411,7 @@ const MESSAGES = {
     limitAssoc: 'Windows still protects the default-app choice with UserChoice. After registering Open With, choose “Always use” once.',
     limitEditor: 'Preview is a quick reading mode; use the top-right button or Ctrl+E to return to editing. It is not a full WYSIWYG editor.',
     limitSize: 'File read limit 64 MiB (files over 16 MiB show a large-file warning); document AI context about 120k characters; very long documents omit the middle context.',
-    aboutUpdateCurrent: 'Current: YAML/YML highlighting, F11 file-only focus mode, Ctrl+wheel HTML preview zoom, preview-selection AI card, document Enrich/Logic/Restructure and appended summary, empty-draft recovery filtering.',
+    aboutUpdateCurrent: 'Current: the preview button moved into a dedicated top bar; normal restarts silently restore dirty tabs and drafts; only drafts outside the session prompt for recovery; YAML highlighting, F11 focus, HTML zoom, selection AI and document actions.',
     aboutUpdatePrev: 'Earlier: F11 inside HTML iframe, preview-selection mapping, Markdown heading folding and nested lists, searchable font picker, Windows associations and launcher.',
     fontSearch: 'Search fonts…',
     fontRecommended: 'Recommended',
@@ -437,7 +437,7 @@ const MESSAGES = {
     associationDefault: 'Open Windows Default Apps',
     associationOpenWith: 'Choose default app',
     autosaveTitle: 'Recovered autosave',
-    autosaveHint: 'There were unsaved changes before the app last exited. A restored item opens as a new unsaved document and never overwrites the original file.',
+    autosaveHint: 'Recovery drafts were not retained by the previous session. Restored items open as new unsaved documents and never overwrite the original file.',
     autosaveRestore: 'Restore',
     autosaveDiscard: 'Discard',
     autosaveDiscardAll: 'Discard all',
@@ -647,10 +647,13 @@ function saveSessionNow() {
   }
   const docs = []
   for (const doc of state.docs) {
-    if (!doc.path) continue
-    positionCache[pathKey(doc.path)] = docPosition(doc)
+    if (!doc.path && !doc.dirty) continue
+    if (doc.path) positionCache[pathKey(doc.path)] = docPosition(doc)
     docs.push({
-      path: doc.path,
+      id: doc.id,
+      name: doc.name || null,
+      path: doc.path || null,
+      dirty: doc.dirty === true,
       preview: doc.preview === true,
       cursor: doc.cursor || { line: 1, column: 1 },
       scrollTop: Math.max(0, Number(doc.scrollTop) || 0),
@@ -667,6 +670,7 @@ function saveSessionNow() {
     localStorage.setItem(SESSION_KEY, JSON.stringify({
       docs: docs.slice(0, 20),
       activePath: active?.path || null,
+      activeId: active?.id || null,
       at: Date.now(),
     }))
     localStorage.setItem(POSITIONS_KEY, JSON.stringify(positionCache))
@@ -1324,19 +1328,103 @@ function readSession() {
   }
 }
 
+function sessionAutosaveFor(item) {
+  if (item?.id) {
+    const byId = state.autosaves.find(entry => entry.id === item.id)
+    if (byId) return byId
+  }
+  if (item?.path) {
+    return state.autosaves.find(entry => entry.path && samePath(entry.path, item.path)) || null
+  }
+  return null
+}
+
+function consumeSessionAutosave(entry) {
+  if (!entry) return
+  state.autosaves = state.autosaves.filter(item => item.id !== entry.id)
+  api('/autosave', { action: 'drop', id: entry.id }).catch(() => {})
+}
+
+async function readSessionAutosave(entry) {
+  const result = await api('/autosave', { action: 'read', id: entry.id })
+  return typeof result.content === 'string' ? result.content : ''
+}
+
+async function applySessionAutosave(doc, entry) {
+  const content = await readSessionAutosave(entry)
+  if (content === '') {
+    consumeSessionAutosave(entry)
+    return doc
+  }
+  const updated = replaceDoc(doc.id, {
+    content,
+    cmState: null,
+    dirty: content !== doc.savedContent,
+    encoding: entry.encoding || doc.encoding,
+    bom: entry.bom === true,
+    eol: entry.eol === '\r\n' ? '\r\n' : doc.eol,
+  })
+  if (updated) emit({ docs: updated.docs })
+  consumeSessionAutosave(entry)
+  return updated?.doc || doc
+}
+
 export async function restoreSession() {
   const saved = readSession()
-  if (!saved || saved.docs.length === 0) return []
+  if (!saved || saved.docs.length === 0) {
+    state.autosaveOpen = state.autosaves.length > 0
+    emit({ autosaveOpen: state.autosaveOpen })
+    return []
+  }
   const blankOnly = state.docs.length === 1 &&
     !state.docs[0].path && !state.docs[0].dirty && !state.docs[0].content
   if (blankOnly) {
     state.docs = []
     state.activeId = null
   }
+  const restoredById = new Map()
   for (const item of saved.docs.slice(0, 20)) {
-    if (!item.path || state.docs.some(doc => doc.path && samePath(doc.path, item.path))) continue
+    const entry = sessionAutosaveFor(item)
+    if (!item.path) {
+      if (!entry) continue
+      try {
+        const content = await readSessionAutosave(entry)
+        if (content === '') {
+          consumeSessionAutosave(entry)
+          continue
+        }
+        const doc = newDoc(item.name || entry.name)
+        Object.assign(doc, {
+          content,
+          savedContent: '',
+          dirty: true,
+          encoding: entry.encoding || doc.encoding,
+          bom: entry.bom === true,
+          eol: entry.eol === '\r\n' ? '\r\n' : doc.eol,
+          size: content.length,
+          preview: false,
+        })
+        if (item.cursor && Number.isFinite(Number(item.cursor.line))) {
+          doc.cursor = {
+            line: Math.max(1, Number(item.cursor.line)),
+            column: Math.max(1, Number(item.cursor.column) || 1),
+          }
+        }
+        doc.scrollTop = Math.max(0, Number(item.scrollTop) || 0)
+        doc.anchorLine = Math.max(1, Number(item.anchorLine) || 1)
+        state.docs = state.docs.concat(doc)
+        restoredById.set(item.id, doc)
+        consumeSessionAutosave(entry)
+        emit({ docs: state.docs })
+      } catch {}
+      continue
+    }
+    if (state.docs.some(doc => doc.path && samePath(doc.path, item.path))) continue
     const doc = await openPath(item.path, { restore: true })
     if (!doc) continue
+    if (entry) {
+      try { await applySessionAutosave(doc, entry) } catch {}
+    }
     doc.preview = item.preview === true && !!previewKind(doc)
     if (item.cursor && Number.isFinite(Number(item.cursor.line))) {
       doc.cursor = {
@@ -1346,15 +1434,17 @@ export async function restoreSession() {
     }
     doc.scrollTop = Math.max(0, Number(item.scrollTop) || 0)
     doc.anchorLine = Math.max(1, Number(item.anchorLine) || 1)
+    restoredById.set(item.id, doc)
   }
   if (state.docs.length === 0) {
     ensureInitialDoc()
-    return []
   }
-  const active = saved.activePath
-    ? state.docs.find(doc => doc.path && samePath(doc.path, saved.activePath))
-    : null
-  emit({ activeId: (active || state.docs[0]).id, review: null })
+  const active = (saved.activeId && restoredById.get(saved.activeId)) ||
+    (saved.activePath && state.docs.find(doc => doc.path && samePath(doc.path, saved.activePath))) ||
+    state.docs.find(doc => doc.path) ||
+    state.docs[0]
+  state.autosaveOpen = state.autosaves.length > 0
+  emit({ activeId: active ? active.id : state.activeId, review: null, autosaveOpen: state.autosaveOpen })
   return state.docs
 }
 
@@ -2149,11 +2239,11 @@ export async function loadHostStatus() {
   }
 }
 
-export async function loadAutosaves() {
+export async function loadAutosaves({ prompt = true } = {}) {
   try {
     const result = await api('/autosave', { action: 'list' })
     state.autosaves = (Array.isArray(result.entries) ? result.entries : []).filter(item => Number(item.size) > 0)
-    state.autosaveOpen = state.autosaves.length > 0
+    state.autosaveOpen = prompt && state.autosaves.length > 0
     emit({})
   } catch {
     return []

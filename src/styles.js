@@ -469,6 +469,8 @@ export const CSS = `
 .np-preview-shell{position:absolute;inset:0;overflow:hidden;background:var(--np-bg)}
 .np-preview{padding-top:60px!important;background:radial-gradient(100% 80% at 50% 0,color-mix(in srgb,var(--np-accent) 4%,var(--np-bg)) 0%,var(--np-bg) 50%)}
 .np-preview > *{content-visibility:auto;contain-intrinsic-size:auto 1.8em}
+.np-editbar{flex:0 0 auto;display:flex;align-items:center;justify-content:flex-end;min-height:46px;padding:8px 14px;border-bottom:1px solid var(--np-border);background:var(--np-bg)}
+.np-mode-float.np-mode-float-inline{position:static;top:auto;right:auto}
 .np-mode-float{position:absolute;z-index:25;top:11px;right:14px;display:inline-flex;align-items:center;gap:5px;min-height:29px;padding:4px 8px;border:1px solid var(--np-border-strong);border-radius:7px;background:color-mix(in srgb,var(--np-panel) 90%,transparent);color:var(--np-text-2);font-size:11.5px;box-shadow:0 3px 12px rgba(0,0,0,.12);backdrop-filter:blur(6px)}
 .np-mode-float:hover{background:var(--np-panel);color:var(--np-text);border-color:var(--np-accent)}
 .np-mode-float .np-kbd{font-size:9.5px;padding:1px 4px}

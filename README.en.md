@@ -32,7 +32,7 @@ It combines three things that usually live in separate tools:
 - Automatic detection of UTF-8, UTF-8 BOM, UTF-16 LE/BE, GB18030/GBK, and Windows-1252. Saving preserves the original encoding, BOM, and dominant line ending.
 - Binary files are rejected before they can be corrupted.
 - A SHA-256 compare-before-write guard refuses to overwrite a file that another program changed while it was open.
-- New documents start as Markdown (`.md`). The next start restores open files, the active tab, cursor, and scroll positions.
+- New documents start as Markdown (`.md`). The next start restores open files, the active tab, cursor, and scroll positions; ordinary dirty files and untitled drafts remain open in tabs as well.
 - The status bar shows selected characters, words, and lines.
 - Markdown supports recursive nested lists, task lists, and heading folding. Line numbers are intentionally absent.
 - YAML / YML files have syntax highlighting for keys, strings, comments, numbers, booleans, anchors, tags, and document markers.
@@ -89,6 +89,7 @@ Dirty content is written to a bounded recovery store about one second after typi
 - One debounced timer per dirty document; the recovery list loads metadata only.
 - At most 20 recovery entries or 64 MiB are kept.
 - Empty drafts do not create recovery entries and are never offered for restore on startup.
+- Normal exit, reload, and restart preserve unsaved files through the session without a browser leave prompt; only drafts not covered by the saved session show the recovery prompt.
 - After a crash or forced exit, the next start offers **Restore / Discard / Discard all / Later**.
 - Restored content opens as a new unsaved document and never overwrites the original file.
 - A normal save removes the recovery copy.
@@ -96,7 +97,7 @@ Dirty content is written to a bounded recovery store about one second after typi
 ### Markdown and HTML preview
 
 - Markdown and HTML open in preview mode by default.
-- The preview/edit button floats at the **top-right of the editing area** in both directions; `Ctrl+E` also works.
+- In edit mode the preview/edit button sits at the right of a dedicated top toolbar; in preview mode it sits at the right of the preview bar. It no longer covers the text; `Ctrl+E` also works.
 - Switching modes preserves the last scroll and cursor position.
 - Markdown headings have fold controls in preview; the editor exposes the same headings through fold gutters. Nested lists render recursively by indentation.
 - Markdown preview HTML is cached by content, so selection and rail updates do not re-parse the whole document.

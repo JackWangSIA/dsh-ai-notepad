@@ -2,6 +2,11 @@
 
 All notable changes to AI Notepad are documented here.
 
+## 1.3.9 — 2026-12-16
+
+- The preview/edit button now sits in a dedicated top bar in Markdown/HTML edit mode, so it no longer overlaps the first lines of text.
+- Normal exit, reload, and restart keep last-session dirty files and untitled drafts open via session plus autosave; the browser leave warning was removed, and only drafts not covered by the saved session show the crash-recovery prompt.
+
 ## 1.3.8 — 2026-12-04
 
 - Ctrl+wheel (or Cmd+wheel) now zooms the whole rendered HTML preview, including when the iframe has focus; the zoom uses the same font-size setting as the rest of AI Notepad.

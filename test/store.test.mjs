@@ -328,6 +328,78 @@ test('restoreSession reopens the last file at its remembered position', async ()
   }
 })
 
+test('dirty session documents restore without opening the autosave prompt', async () => {
+  const originalFetch = globalThis.fetch
+  const sessionKey = 'dsh.ai-notepad.session.v1'
+  stored.set(sessionKey, JSON.stringify({
+    docs: [{
+      id: 'doc-session-draft',
+      name: 'draft.md',
+      path: null,
+      dirty: true,
+      preview: false,
+      cursor: { line: 2, column: 4 },
+      scrollTop: 80,
+    }],
+    activeId: 'doc-session-draft',
+    at: Date.now(),
+  }))
+  globalThis.fetch = async (url, init) => {
+    const body = init?.body ? JSON.parse(init.body) : null
+    if (String(url).endsWith('/autosave') && body?.action === 'read') {
+      return new Response(JSON.stringify({ ok: true, content: 'draft still open' }), {
+        status: 200,
+        headers: { 'content-type': 'application/json' },
+      })
+    }
+    return new Response(JSON.stringify({ ok: true }), {
+      status: 200,
+      headers: { 'content-type': 'application/json' },
+    })
+  }
+  try {
+    store.getState().host = { platform: 'win32' }
+    store.getState().docs = []
+    store.getState().activeId = null
+    store.getState().autosaves = [{
+      id: 'doc-session-draft',
+      name: 'draft.md',
+      path: null,
+      size: 17,
+      updatedAt: Date.now(),
+    }]
+    store.getState().autosaveOpen = false
+    await store.restoreSession()
+    const doc = store.activeDoc()
+    assert.equal(doc?.name, 'draft.md')
+    assert.equal(doc?.content, 'draft still open')
+    assert.equal(doc?.dirty, true)
+    assert.equal(store.getState().autosaveOpen, false)
+    assert.equal(store.getState().autosaves.length, 0)
+  } finally {
+    store.getState().host = null
+    globalThis.fetch = originalFetch
+    store.getState().autosaves = []
+    store.getState().autosaveOpen = false
+    stored.delete(sessionKey)
+  }
+})
+
+test('autosaves outside the saved session still prompt for recovery', async () => {
+  try {
+    store.getState().docs = []
+    store.getState().activeId = null
+    store.getState().autosaves = [{ id: 'doc-unmatched-crash', name: 'lost.md', size: 12, updatedAt: Date.now() }]
+    store.getState().autosaveOpen = false
+    stored.delete('dsh.ai-notepad.session.v1')
+    await store.restoreSession()
+    assert.equal(store.getState().autosaveOpen, true)
+  } finally {
+    store.getState().autosaves = []
+    store.getState().autosaveOpen = false
+  }
+})
+
 test('dirty edits schedule an autosave request without keeping a second copy', async () => {
   const originalFetch = globalThis.fetch
   let autosaveBody = null
