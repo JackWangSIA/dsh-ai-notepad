@@ -266,6 +266,16 @@ export function NotepadEditor({ doc }) {
         openSearchPanel(view)
         view.focus()
       },
+      selectRange(from, to) {
+        const length = view.state.doc.length
+        const start = Math.max(0, Math.min(length, Number(from) || 0))
+        const end = Math.max(start, Math.min(length, Number(to) || start))
+        view.dispatch({
+          selection: { anchor: start, head: end },
+          effects: EditorView.scrollIntoView(start, { y: 'center' }),
+        })
+        view.focus()
+      },
       replaceAll(text) {
         view.dispatch({ changes: { from: 0, to: view.state.doc.length, insert: text } })
         view.focus()

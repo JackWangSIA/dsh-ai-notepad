@@ -26,6 +26,9 @@ import {
   openPath,
   openSettings,
   openAI,
+  openSearch,
+  closeSearch,
+  searchDocument,
   closeAI,
   setAboutOpen,
   parseExtensions,
@@ -212,7 +215,7 @@ function ViewMenuButton() {
           onSelect: () => setPreview(doc.id, !doc.preview),
         }] : []),
         'separator',
-        { label: t('find'), shortcut: 'Ctrl+F', onSelect: () => { getState().editorBridge?.openSearch?.() } },
+        { label: t('find'), shortcut: 'Ctrl+F', onSelect: () => openSearch() },
       ],
     }) : null)
 }
@@ -250,6 +253,16 @@ function Topbar() {
         disabled: !doc,
         title: t('save') + ' (Ctrl+S)',
       }, h(SaveIcon, { size: 15 }), h('span', null, t('save'))),
+      doc && previewKind(doc) ? h('button', {
+        type: 'button',
+        className: 'np-btn np-mode-top' + (doc.preview ? ' active' : ''),
+        onClick: () => setPreview(doc.id, !doc.preview),
+        title: t('togglePreview') + ' (Ctrl+E)',
+      },
+        doc.preview ? h(EditIcon, { size: 14 }) : h(EyeIcon, { size: 14 }),
+        h('span', { className: 'np-label' }, doc.preview ? t('edit') : t('preview')),
+        h('span', { className: 'np-kbd' }, 'Ctrl+E'),
+      ) : null,
       h('button', {
         type: 'button',
         className: 'np-btn np-history-toggle' + (historyCount ? ' has-history' : ''),
@@ -314,6 +327,8 @@ function StatusBar({ doc }) {
         ? h('span', { className: 'np-badge saved' }, t('saved'))
         : h('span', { className: 'np-badge' }, t('untitled'))),
     doc.readOnly ? h('span', { className: 'np-badge ro' }, t('readOnly')) : null,
+    doc.preview && previewKind(doc) ? h('span', { className: 'np-status-item np-preview-status' },
+      h(EyeIcon, { size: 12 }), previewKind(doc) === 'html' ? t('htmlPreviewMode') : t('previewMode')) : null,
     h('span', { className: 'np-grow' }),
     selectedChars ? h('span', {
       className: 'np-status-item np-selection-stat',
@@ -406,6 +421,141 @@ const FULL_ACTIONS = [
   ['outline', 'outline', 'descOutline', 'document'],
   ['summarize', 'summarize', 'descSummarize', 'append'],
 ]
+
+
+function SearchPanel({ doc, preview }) {
+  const state = useNotepad()
+  const [query, setQuery] = React.useState('')
+  const [active, setActive] = React.useState(0)
+  const inputRef = React.useRef(null)
+  const deferredQuery = React.useDeferredValue(query)
+  const kind = previewKind(doc) || 'text'
+  const results = React.useMemo(
+    () => searchDocument(doc?.content || '', deferredQuery, kind, 80),
+    [doc?.content, deferredQuery, kind],
+  )
+  React.useEffect(() => {
+    if (!state.searchOpen) return
+    setActive(0)
+    const timer = setTimeout(() => {
+      inputRef.current?.focus()
+      inputRef.current?.select()
+    }, 0)
+    return () => clearTimeout(timer)
+  }, [state.searchOpen, doc?.id])
+  React.useEffect(() => {
+    const onKeyDown = event => {
+      const mod = event.ctrlKey || event.metaKey
+      if (mod && !event.shiftKey && !event.altKey && event.key.toLowerCase() === 'f') {
+        event.preventDefault()
+        event.stopPropagation()
+        openSearch()
+        return
+      }
+      if (event.key === 'Escape' && state.searchOpen) {
+        event.preventDefault()
+        event.stopPropagation()
+        closeSearch()
+      }
+    }
+    window.addEventListener('keydown', onKeyDown, true)
+    return () => window.removeEventListener('keydown', onKeyDown, true)
+  }, [state.searchOpen])
+  React.useEffect(() => setActive(0), [deferredQuery, doc?.id])
+  if (!state.searchOpen) return null
+  const reveal = result => {
+    if (!result) return
+    if (preview) {
+      window.dispatchEvent(new CustomEvent('np-search-reveal', {
+        detail: {
+          docId: doc.id,
+          from: result.from,
+          to: result.to,
+          line: result.line,
+          query,
+          matchText: result.matchText,
+        },
+      }))
+      return
+    }
+    getState().editorBridge?.selectRange?.(result.from, result.to)
+  }
+  const move = direction => {
+    if (results.length === 0) return
+    const next = (active + direction + results.length) % results.length
+    setActive(next)
+    reveal(results[next])
+  }
+  const onInputKeyDown = event => {
+    if (event.key === 'Enter') {
+      event.preventDefault()
+      move(event.shiftKey ? -1 : 1)
+    } else if (event.key === 'ArrowDown') {
+      event.preventDefault()
+      setActive(index => Math.min(results.length - 1, Math.max(0, index + 1)))
+    } else if (event.key === 'ArrowUp') {
+      event.preventDefault()
+      setActive(index => Math.max(0, Math.min(results.length - 1, index - 1)))
+    }
+  }
+  const previewLabel = preview ? (kind === 'html' ? t('htmlPreviewMode') : t('previewMode')) : t('edit')
+  return h('section', { className: 'np-searchpanel', 'aria-label': t('find') },
+    h('div', { className: 'np-search-head' },
+      h('span', { className: 'np-search-icon' }, h(SearchIcon, { size: 16 })),
+      h('input', {
+        ref: inputRef,
+        className: 'np-search-input',
+        value: query,
+        placeholder: t('searchPlaceholder'),
+        onChange: event => setQuery(event.target.value),
+        onKeyDown: onInputKeyDown,
+        'aria-label': t('searchPlaceholder'),
+      }),
+      h('span', { className: 'np-search-ai' }, t('searchAi')),
+      h('span', { className: 'np-search-count' }, query.trim()
+        ? (results.length >= 80 ? '80+' : String(results.length))
+        : previewLabel),
+      h('button', {
+        type: 'button',
+        className: 'np-icon-btn',
+        title: t('searchPrev'),
+        onClick: () => move(-1),
+        disabled: results.length === 0,
+      }, '↑'),
+      h('button', {
+        type: 'button',
+        className: 'np-icon-btn',
+        title: t('searchNext'),
+        onClick: () => move(1),
+        disabled: results.length === 0,
+      }, '↓'),
+      h('button', {
+        type: 'button',
+        className: 'np-icon-btn',
+        title: t('close'),
+        onClick: () => closeSearch(),
+      }, h(CloseIcon, { size: 14 })),
+    ),
+    h('div', { className: 'np-search-results', role: 'listbox' },
+      query.trim() === ''
+        ? h('div', { className: 'np-search-empty' }, t('searchHint'))
+        : results.length === 0
+          ? h('div', { className: 'np-search-empty' }, t('searchNoResults'))
+          : results.map((result, index) => h('button', {
+            type: 'button',
+            role: 'option',
+            'aria-selected': index === active,
+            className: 'np-search-result' + (index === active ? ' active' : ''),
+            key: result.from + ':' + result.to + ':' + index,
+            onClick: () => { setActive(index); reveal(result) },
+          },
+            h('span', { className: 'np-search-line' }, 'L' + result.line),
+            h('span', { className: 'np-search-snippet' }, result.snippet),
+            result.score < 100 ? h('span', { className: 'np-search-fuzzy' }, t('searchFuzzy')) : null,
+          )),
+    ),
+  )
+}
 
 function FloatingBar({ doc }) {
   const state = useNotepad()
@@ -603,6 +753,53 @@ function markdownHtml(content) {
   return html
 }
 
+
+function revealDomText(root, text) {
+  try {
+    const doc = root.ownerDocument || root
+    const searchRoot = root.nodeType === 9 ? root.body : root
+    if (!searchRoot) return false
+    const walker = doc.createTreeWalker(searchRoot, 4)
+    const pieces = []
+    let full = ''
+    let node
+    while ((node = walker.nextNode())) {
+      const value = node.nodeValue || ''
+      if (!value) continue
+      pieces.push({ node, start: full.length, end: full.length + value.length })
+      full += value
+    }
+    const needle = String(text || '').trim()
+    if (!needle) return false
+    let at = full.toLowerCase().indexOf(needle.toLowerCase())
+    let length = needle.length
+    if (at === -1) {
+      const token = (needle.match(/[\p{L}\p{N}_]+/gu) || [])[0]
+      if (!token) return false
+      at = full.toLowerCase().indexOf(token.toLowerCase())
+      length = token.length
+    }
+    if (at === -1) return false
+    const startPiece = pieces.find(item => at >= item.start && at < item.end)
+    const endOffset = at + length
+    const endPiece = pieces.find(item => endOffset > item.start && endOffset <= item.end)
+    if (!startPiece || !endPiece) return false
+    const range = doc.createRange()
+    range.setStart(startPiece.node, at - startPiece.start)
+    range.setEnd(endPiece.node, endOffset - endPiece.start)
+    const selection = doc.getSelection()
+    if (selection) {
+      selection.removeAllRanges()
+      selection.addRange(range)
+    }
+    const element = startPiece.node.parentElement
+    if (element) element.scrollIntoView({ block: 'center', inline: 'nearest' })
+    return true
+  } catch {
+    return false
+  }
+}
+
 function MarkdownPreview({ doc }) {
   const deferred = React.useDeferredValue(doc.content)
   const html = React.useMemo(() => markdownHtml(deferred), [deferred])
@@ -643,6 +840,25 @@ function MarkdownPreview({ doc }) {
     node.addEventListener('scroll', onScroll, { passive: true })
     return () => node.removeEventListener('scroll', onScroll)
   }, [doc.id, doc.anchorLine])
+  React.useEffect(() => {
+    const onSearch = event => {
+      if (event.detail?.docId !== doc.id) return
+      if (event.detail?.matchText && revealDomText(ref.current, event.detail.matchText)) return
+      const node = ref.current
+      if (!node) return
+      const line = Number(event.detail?.line) || 1
+      const target = Array.from(node.children).find(child => {
+        const value = Number(child.dataset?.sourceLine)
+        return Number.isFinite(value) && value >= line
+      }) || node.children[node.children.length - 1]
+      if (target) {
+        const top = target.getBoundingClientRect().top - node.getBoundingClientRect().top + node.scrollTop
+        node.scrollTop = Math.max(0, top - 12)
+      }
+    }
+    window.addEventListener('np-search-reveal', onSearch)
+    return () => window.removeEventListener('np-search-reveal', onSearch)
+  }, [doc.id])
   const toggleFold = event => {
     const button = event.target.closest?.('.np-md-fold')
     if (!button) return
@@ -812,6 +1028,12 @@ function HtmlPreview({ doc, onToggleFocus }) {
       target.addEventListener('mouseup', capture)
       target.addEventListener('keyup', capture)
       target.addEventListener('keydown', event => {
+        if ((event.ctrlKey || event.metaKey) && !event.shiftKey && !event.altKey && event.key.toLowerCase() === 'f') {
+          event.preventDefault()
+          event.stopPropagation()
+          openSearch()
+          return
+        }
         if (event.key !== 'F11' && event.code !== 'F11') return
         event.preventDefault()
         event.stopPropagation()
@@ -836,6 +1058,17 @@ function HtmlPreview({ doc, onToggleFocus }) {
       try { frameRef.current?.contentWindow?.scrollTo(0, Math.max(0, Number(doc.scrollTop) || 0)) } catch {}
     } catch {}
   }
+  React.useEffect(() => {
+    const onSearch = event => {
+      if (event.detail?.docId !== doc.id) return
+      const contentDocument = frameRef.current?.contentDocument
+      if (!contentDocument) return
+      if (event.detail?.matchText && revealDomText(contentDocument.body, event.detail.matchText)) return
+      try { frameRef.current?.contentWindow?.find(event.detail?.query || '') } catch {}
+    }
+    window.addEventListener('np-search-reveal', onSearch)
+    return () => window.removeEventListener('np-search-reveal', onSearch)
+  }, [doc.id])
   return h('div', { className: 'np-html-preview' },
     error ? h('div', { className: 'np-preview-error' }, h(WarnIcon, { size: 16 }), h('span', null, error)) : null,
     loading ? h('div', { className: 'np-preview-loading' }, h('span', { className: 'np-spin' }), 'HTML 预览加载中…') : null,
@@ -843,7 +1076,7 @@ function HtmlPreview({ doc, onToggleFocus }) {
       ref: frameRef,
       className: 'np-html-frame',
       title: 'HTML preview',
-      sandbox: 'allow-same-origin',
+      sandbox: 'allow-same-origin allow-scripts allow-forms allow-modals allow-popups allow-downloads',
       src: frameSrc || undefined,
       srcDoc: frameSrc ? undefined : srcDoc,
       onLoad,
@@ -912,16 +1145,6 @@ export function EditorPane({ onToggleFocus }) {
 
   const kind = previewKind(doc)
   const preview = !!kind && doc.preview
-  const modeButton = kind ? h('button', {
-    type: 'button',
-    className: 'np-mode-float np-mode-float-inline',
-    onClick: () => setPreview(doc.id, !doc.preview),
-    title: t('togglePreview') + ' (Ctrl+E)',
-  },
-    doc.preview ? h(EditIcon, { size: 13 }) : h(EyeIcon, { size: 13 }),
-    h('span', null, doc.preview ? t('edit') : t('preview')),
-    h('span', { className: 'np-kbd' }, 'Ctrl+E'),
-  ) : null
   return h('div', { className: 'np-main' },
     h('div', { className: 'np-editor-col' },
       doc.conflict ? h('div', { className: 'np-conflict' },
@@ -932,21 +1155,16 @@ export function EditorPane({ onToggleFocus }) {
         h('button', { type: 'button', className: 'np-btn np-sm', onClick: () => saveDoc(doc.id, { saveAs: true }) }, t('saveAs')),
         h('button', { type: 'button', className: 'np-btn np-sm', onClick: () => overwriteDoc(doc.id) }, t('overwrite')),
       ) : null,
-      kind && !preview ? h('div', { className: 'np-editbar' }, modeButton) : null,
       h('div', { className: 'np-editor-wrap' },
         preview
           ? h('div', { className: 'np-preview-shell' + (kind === 'html' ? ' np-preview-shell-html' : '') },
-            h('div', { className: 'np-previewbar' },
-              h('span', { className: 'np-preview-pill' }, h(EyeIcon, { size: 13 }), kind === 'html' ? t('htmlPreviewMode') : t('previewMode')),
-              h('span', { className: 'np-grow' }),
-              modeButton,
-            ),
             kind === 'html'
               ? h(HtmlPreview, { doc, onToggleFocus })
               : h(MarkdownPreview, { doc }),
           )
           : h(NotepadEditor, { doc, key: doc.id }),
         h(FloatingBar, { doc }),
+        h(SearchPanel, { doc, preview }),
       ),
     ),
     h(AIPanel, { doc }),

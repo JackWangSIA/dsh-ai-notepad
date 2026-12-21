@@ -161,6 +161,17 @@ test('full-document summary is appended instead of replacing the document', asyn
   }
 })
 
+test('document search supports exact and fuzzy matching', () => {
+  const content = '# AI Notepad\n\n人工智能搜索与 Markdown 预览。\n\nHello **world**'
+  const exact = store.searchDocument(content, 'Markdown', 'markdown')
+  assert.ok(exact.length > 0)
+  const fuzzy = store.searchDocument(content, '人工只能', 'markdown')
+  assert.ok(fuzzy.length > 0)
+  const formatted = store.searchDocument(content, 'Hello world', 'markdown')
+  assert.ok(formatted.length > 0)
+  assert.equal(store.searchDocument(content, '', 'markdown').length, 0)
+})
+
 test('typing a custom instruction cannot combine with a preset action', async () => {
   const originalFetch = globalThis.fetch
   let requestBody = null

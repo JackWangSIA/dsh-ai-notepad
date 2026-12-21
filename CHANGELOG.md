@@ -2,6 +2,14 @@
 
 All notable changes to AI Notepad are documented here.
 
+## 1.4.0 — 2026-12-21
+
+- Replaced the bottom-like editor find panel with a modern top search palette that supports exact and fuzzy matching, snippets, keyboard navigation, and both edit and preview modes.
+- Ctrl+F now works in Markdown and HTML previews; preview search is forwarded from the HTML iframe and highlights the matched text in place.
+- Moved the Markdown/HTML preview-toggle to the main top toolbar and removed the preview indicator row, so preview content starts at the top; the mode is shown in the status bar instead.
+- HTML previews now run scripts, forms, modules, popups, and downloads in the iframe sandbox, so interactive local pages and their buttons work.
+- Search and preview bar spacing were adjusted so no toolbar covers the document.
+
 ## 1.3.9 — 2026-12-16
 
 - The preview/edit button now sits in a dedicated top bar in Markdown/HTML edit mode, so it no longer overlaps the first lines of text.

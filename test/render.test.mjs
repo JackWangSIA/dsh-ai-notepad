@@ -62,7 +62,7 @@ test('NotepadApp and settings page render without throwing', async () => {
 
   const htmlPreview = module.renderHtmlPreview()
   assert.match(htmlPreview, /np-html-preview/)
-  assert.match(htmlPreview, /sandbox="allow-same-origin"/)
+  assert.match(htmlPreview, /sandbox="allow-same-origin allow-scripts allow-forms allow-modals allow-popups allow-downloads"/)
 
   const history = module.renderHistory()
   assert.match(history, /np-history-item/)

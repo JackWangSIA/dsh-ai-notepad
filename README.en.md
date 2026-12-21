@@ -97,13 +97,14 @@ Dirty content is written to a bounded recovery store about one second after typi
 ### Markdown and HTML preview
 
 - Markdown and HTML open in preview mode by default.
-- In edit mode the preview/edit button sits at the right of a dedicated top toolbar; in preview mode it sits at the right of the preview bar. It no longer covers the text; `Ctrl+E` also works.
+- The preview/edit toggle sits in the main toolbar; the active preview mode is shown in the status bar, so no preview label row occupies the top of the document. `Ctrl+E` also works.
+- `Ctrl+F` opens a modern top search palette with exact search, typo/order fuzzy matching, snippets, and previous/next result navigation in both edit mode and Markdown/HTML previews.
 - Switching modes preserves the last scroll and cursor position.
 - Markdown headings have fold controls in preview; the editor exposes the same headings through fold gutters. Nested lists render recursively by indentation.
 - Markdown preview HTML is cached by content, so selection and rail updates do not re-parse the whole document.
 - Markdown raw HTML is escaped; the renderer uses a conservative CommonMark subset.
 - HTML preview rewrites relative `href`, `src`, `srcset`, inline CSS, and linked CSS `url()` references through an authenticated local asset route. Relative CSS, images, and fonts resolve from the HTML file's directory.
-- Scripts remain blocked in HTML previews.
+- HTML previews run scripts, forms, popups, and downloads inside the sandbox, so interactive local pages and their buttons work; only open trusted local HTML files.
 - Select text in a preview to open the same floating AI card as in the editor; selections are mapped back to Markdown/HTML source through several matching passes.
 - `Ctrl + wheel` / `Command + wheel` zooms the whole rendered HTML preview, including when the iframe has focus.
 - Right-click an image in an HTML preview and choose **Copy original image** to put it on the clipboard.
@@ -210,7 +211,7 @@ Before publishing, run `pnpm run check:release` and follow the [release checklis
 - Individual file read limit: 64 MiB. Files over 16 MiB show a large-file warning.
 - Whole-document AI context is about 120k characters; very long documents omit the middle context.
 - History is per document and session-only. It is not persisted across restarts; autosave covers draft recovery, not the history ledger.
-- HTML previews block scripts. They are for reading and selection AI, not for running an HTML application.
+- HTML previews execute scripts, forms, popups, and downloads from local HTML inside the sandbox, so they are not a safe sandbox for untrusted pages; only open trusted local HTML files.
 - External images in HTML previews may fail to copy because of browser CORS rules.
 - Autosave is a recovery copy, not a substitute for saving. A normal save is still the source of truth.
 

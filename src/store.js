@@ -177,7 +177,7 @@ const MESSAGES = {
     limitAssoc: 'Windows 默认应用仍受 UserChoice 哈希保护，注册 Open With 后需要手动选择一次“始终使用”。',
     limitEditor: '预览是快速查看模式，可通过右上角按钮或 Ctrl+E 回到编辑，不提供完整的 WYSIWYG 富文本编辑。',
     limitSize: '单文件读取上限 64 MiB（超过 16 MiB 会提示大文件）；全文 AI 上下文约 120k 字符，超长文档会截断中间上下文。',
-    aboutUpdateCurrent: '当前版本：预览按钮移入独立顶栏不遮挡正文；正常重启静默保留未保存标签与草稿；仅异常丢失的会话外草稿提示恢复；YAML 高亮、F11 专注模式、HTML 缩放、选区 AI 与全文处理。',
+    aboutUpdateCurrent: '当前版本：顶部智能模糊搜索（编辑/预览通用）；HTML 预览支持交互脚本、表单与按钮；预览切换移入主工具栏、预览标识移入状态栏，不再占用正文顶部。',
     aboutUpdatePrev: '此前版本：HTML iframe 内 F11、预览选区映射、Markdown 标题折叠与嵌套列表、搜索式字体选择器、Windows 文件关联与启动器。',
     fontSearch: '搜索字体…',
     fontRecommended: '推荐',
@@ -193,6 +193,13 @@ const MESSAGES = {
     htmlPreviewZoom: 'HTML 预览整体缩放',
     ctrlWheelHtml: 'Ctrl+滚轮（HTML）',
     find: '查找',
+    searchPlaceholder: '搜索文档，支持模糊匹配…',
+    searchAi: '智能模糊',
+    searchPrev: '上一个结果',
+    searchNext: '下一个结果',
+    searchHint: '输入关键词查找；支持错别字、词序和模糊匹配。',
+    searchNoResults: '没有找到匹配内容',
+    searchFuzzy: '模糊',
     fileMenu: '文件',
     viewMenu: '视图',
     associationTitle: 'Windows 文件关联',
@@ -411,7 +418,7 @@ const MESSAGES = {
     limitAssoc: 'Windows still protects the default-app choice with UserChoice. After registering Open With, choose “Always use” once.',
     limitEditor: 'Preview is a quick reading mode; use the top-right button or Ctrl+E to return to editing. It is not a full WYSIWYG editor.',
     limitSize: 'File read limit 64 MiB (files over 16 MiB show a large-file warning); document AI context about 120k characters; very long documents omit the middle context.',
-    aboutUpdateCurrent: 'Current: the preview button moved into a dedicated top bar; normal restarts silently restore dirty tabs and drafts; only drafts outside the session prompt for recovery; YAML highlighting, F11 focus, HTML zoom, selection AI and document actions.',
+    aboutUpdateCurrent: 'Current: top smart-fuzzy search across edit and preview; interactive HTML previews with scripts, forms and buttons; preview toggle in the main toolbar and preview status in the status bar, with no dedicated preview row.',
     aboutUpdatePrev: 'Earlier: F11 inside HTML iframe, preview-selection mapping, Markdown heading folding and nested lists, searchable font picker, Windows associations and launcher.',
     fontSearch: 'Search fonts…',
     fontRecommended: 'Recommended',
@@ -427,6 +434,13 @@ const MESSAGES = {
     htmlPreviewZoom: 'HTML preview zoom',
     ctrlWheelHtml: 'Ctrl+wheel (HTML)',
     find: 'Find',
+    searchPlaceholder: 'Search the document, fuzzily…',
+    searchAi: 'Smart fuzzy',
+    searchPrev: 'Previous result',
+    searchNext: 'Next result',
+    searchHint: 'Type to search; typos, word order, and fuzzy matches are supported.',
+    searchNoResults: 'No matching content',
+    searchFuzzy: 'Fuzzy',
     fileMenu: 'File',
     viewMenu: 'View',
     associationTitle: 'Windows file associations',
@@ -603,6 +617,7 @@ const state = {
   associationBusy: false,
   autosaves: [],
   autosaveOpen: false,
+  searchOpen: false,
   autosaveBusy: false,
   selectionReadyId: null,
   fonts: null,
@@ -734,6 +749,14 @@ export function resetSettings() {
   state.settings = { ...DEFAULT_SETTINGS }
   try { localStorage.setItem(SETTINGS_KEY, JSON.stringify(state.settings)) } catch {}
   emit({})
+}
+
+export function openSearch() {
+  emit({ searchOpen: true })
+}
+
+export function closeSearch() {
+  emit({ searchOpen: false })
 }
 
 export function activeDoc() {
@@ -1245,6 +1268,170 @@ function expandHtmlRange(source, from, to) {
     end += close.index + close[0].length
   }
   return { from, to: end }
+}
+
+function searchableProjection(source, kind) {
+  if (kind === 'markdown' || kind === 'html') return buildIndexedPreviewText(source, kind)
+  return { text: source, starts: null, ends: null }
+}
+
+function sourceAt(projection, index) {
+  if (!projection.starts) return index
+  return projection.starts[index]
+}
+
+function searchResult(source, projection, start, end, score) {
+  const from = sourceAt(projection, start)
+  const mappedEnd = sourceAt(projection, end - 1)
+  const to = mappedEnd === null || mappedEnd === undefined ? end : mappedEnd + (projection.ends ? (projection.ends[end - 1] - mappedEnd) : 1)
+  if (!Number.isInteger(from) || !Number.isInteger(to)) return null
+  const matchText = projection.text.slice(start, end)
+  const snippetStart = Math.max(0, start - 42)
+  const snippetEnd = Math.min(projection.text.length, end + 72)
+  const line = source.slice(0, from).split('\n').length
+  return {
+    from,
+    to,
+    line,
+    score,
+    matchText,
+    snippet: projection.text.slice(snippetStart, snippetEnd).replace(/\s+/g, ' ').trim(),
+  }
+}
+
+function searchLevenshtein(a, b, limit = 4) {
+  if (a === b) return 0
+  const left = Array.from(a)
+  const right = Array.from(b)
+  if (Math.abs(left.length - right.length) > limit) return limit + 1
+  let previous = Array.from({ length: right.length + 1 }, (_, index) => index)
+  for (let i = 1; i <= left.length; i += 1) {
+    const row = [i]
+    let minimum = i
+    for (let j = 1; j <= right.length; j += 1) {
+      const cost = left[i - 1] === right[j - 1] ? 0 : 1
+      const value = Math.min(previous[j] + 1, row[j - 1] + 1, previous[j - 1] + cost)
+      row.push(value)
+      if (value < minimum) minimum = value
+    }
+    if (minimum > limit) return limit + 1
+    previous = row
+  }
+  return previous[right.length]
+}
+
+function isSearchSubsequence(query, value) {
+  if (!query || query.length > value.length) return false
+  let at = 0
+  for (const char of value) {
+    if (char === query[at]) at += 1
+    if (at === query.length) return true
+  }
+  return false
+}
+
+function fuzzyTokenScore(query, token) {
+  if (!query || !token) return 0
+  if (query === token) return 100
+  if (query.length >= 2 && token.startsWith(query)) return 88
+  if (token.length >= 3 && query.startsWith(token)) return 78
+  if (token.length > query.length + 1) {
+    let bestDistance = Infinity
+    for (const size of [query.length - 1, query.length, query.length + 1]) {
+      if (size < 1 || size > token.length) continue
+      for (let start = 0; start + size <= token.length; start += 1) {
+        const distance = searchLevenshtein(query, token.slice(start, start + size), 3)
+        if (distance < bestDistance) bestDistance = distance
+      }
+    }
+    if (bestDistance <= 2) return 82 - bestDistance * 9
+  }
+  const limit = Math.max(1, Math.min(3, Math.floor(Math.max(query.length, token.length) / 4)))
+  const distance = searchLevenshtein(query, token, limit)
+  if (distance <= limit) return 74 - distance * 9
+  if (query.length >= 2 && isSearchSubsequence(query, token)) return 52
+  return 0
+}
+
+function searchTokens(text) {
+  const tokens = []
+  const pattern = /[\p{L}\p{N}_]+/gu
+  let match
+  while ((match = pattern.exec(text))) {
+    tokens.push({
+      value: match[0].toLowerCase(),
+      start: match.index,
+      end: match.index + match[0].length,
+    })
+  }
+  return tokens
+}
+
+export function searchDocument(content, query, kind = 'text', limit = 60) {
+  const source = String(content || '')
+  const raw = String(query || '').trim()
+  if (!raw || source.length === 0) return []
+  const projection = searchableProjection(source, kind)
+  const haystack = projection.text
+  const normalizedQuery = raw.replace(/\s+/g, ' ').trim().toLowerCase()
+  if (!normalizedQuery) return []
+
+  const results = []
+  const seen = new Set()
+  const push = (start, end, score) => {
+    const result = searchResult(source, projection, start, end, score)
+    if (!result) return
+    const key = result.from + ':' + result.to
+    if (seen.has(key)) return
+    seen.add(key)
+    results.push(result)
+  }
+
+  const lowerHaystack = haystack.toLowerCase()
+  let exactAt = lowerHaystack.indexOf(normalizedQuery)
+  while (exactAt !== -1 && results.length < limit) {
+    push(exactAt, exactAt + normalizedQuery.length, 100)
+    exactAt = lowerHaystack.indexOf(normalizedQuery, exactAt + Math.max(1, normalizedQuery.length))
+  }
+
+  if (results.length < limit) {
+    const queryTokens = searchTokens(raw)
+    const textTokens = searchTokens(haystack)
+    if (queryTokens.length === 1) {
+      const token = queryTokens[0].value
+      for (const target of textTokens) {
+        if (results.length >= limit) break
+        const score = fuzzyTokenScore(token, target.value)
+        if (score >= 50) push(target.start, target.end, score)
+      }
+    } else if (queryTokens.length > 1) {
+      for (let index = 0; index < textTokens.length && results.length < limit; index += 1) {
+        let tokenIndex = index
+        let score = 0
+        let matched = true
+        for (const queryToken of queryTokens) {
+          let found = false
+          for (let lookahead = 0; lookahead < 4 && tokenIndex + lookahead < textTokens.length; lookahead += 1) {
+            const candidate = textTokens[tokenIndex + lookahead]
+            const value = fuzzyTokenScore(queryToken.value, candidate.value)
+            if (value >= 50) {
+              score += value
+              tokenIndex += lookahead + 1
+              found = true
+              break
+            }
+          }
+          if (!found) { matched = false; break }
+          if (results.length >= limit) break
+        }
+        if (matched) push(textTokens[index].start, textTokens[tokenIndex - 1].end, Math.round(score / queryTokens.length))
+      }
+    }
+  }
+
+  return results
+    .sort((a, b) => b.score - a.score || a.from - b.from)
+    .slice(0, limit)
 }
 
 function findTextRange(content, text, kind) {
