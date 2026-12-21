@@ -68,6 +68,12 @@ test('NotepadApp and settings page render without throwing', async () => {
   assert.match(history, /np-history-item/)
   assert.match(history, /回退|Revert/)
 
+  const search = module.renderSearch()
+  assert.match(search, /np-searchpanel/)
+  assert.match(search, /np-search-modes/)
+  assert.match(search, /模糊搜索|Fuzzy search/)
+  assert.match(search, /智能搜索|Smart search/)
+
   const about = module.renderAbout()
   assert.match(about, /关于 AI Notepad|About AI Notepad/)
   assert.match(about, /vdev/)

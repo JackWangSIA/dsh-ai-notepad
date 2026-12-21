@@ -2,6 +2,13 @@
 
 All notable changes to AI Notepad are documented here.
 
+## 1.5.0 — 2026-12-21
+
+- Search is now permanently embedded at the bottom of the right AI sidebar instead of opening as a floating overlay; Ctrl+F focuses the field but is no longer required.
+- Added two explicit search modes: **Fuzzy search** (local, moderate typo/token tolerance) and **Smart search** (the current Harness model expands the query by meaning, then searches the document).
+- Tightened fuzzy matching: removed broad subsequence matches, limited typos to one edit for normal terms, and narrowed in-token windows.
+- Smart search shows semantic expansion terms and marks semantic results in the sidebar.
+
 ## 1.4.0 — 2026-12-21
 
 - Replaced the bottom-like editor find panel with a modern top search palette that supports exact and fuzzy matching, snippets, keyboard navigation, and both edit and preview modes.

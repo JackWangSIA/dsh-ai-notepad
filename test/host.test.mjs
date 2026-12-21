@@ -115,7 +115,9 @@ test('host routes expose read/write, AI and inbox operations', async () => {
   const llm = {
     async *stream(options) {
       const text = options.messages[0].content[0].text
-      if (text.includes('JSON 数组')) {
+      if (text.includes('语义搜索查询扩展器')) {
+        yield { type: 'text-delta', text: '{"terms":["自动保存","备份","草稿恢复"]}' }
+      } else if (text.includes('JSON 数组')) {
         yield { type: 'text-delta', text: '[{"id":0,"replacement":"B"}]' }
       } else {
         yield { type: 'text-delta', text: 'REWRITTEN' }
@@ -215,6 +217,9 @@ test('host routes expose read/write, AI and inbox operations', async () => {
       after: '',
     })
     assert.equal(ai.json.text, 'REWRITTEN')
+
+    const semantic = await call('/semantic-search', { query: '如何防止数据丢失' })
+    assert.deepEqual(semantic.json.terms, ['自动保存', '备份', '草稿恢复'])
 
     const enqueue = await call('/enqueue', { paths: [file] })
     assert.equal(enqueue.json.rev > 0, true)

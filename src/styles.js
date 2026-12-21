@@ -466,6 +466,18 @@ export const CSS = `
 .np-font-preview{border:1px dashed var(--np-border-strong);border-radius:8px;padding:9px 11px;background:linear-gradient(135deg,color-mix(in srgb,var(--np-accent) 3%,var(--np-bg)),var(--np-bg));color:var(--np-text);line-height:1.35;display:flex;flex-direction:column;gap:2px;overflow:hidden}
 .np-font-preview span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .np-font-preview small{font-size:.55em;color:var(--np-text-3);letter-spacing:.02em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.np-searchpanel.np-side-search{position:relative;z-index:auto;top:auto;left:auto;width:auto;max-height:none;margin:0 12px 10px;transform:none;flex:0 0 auto;border:1px solid var(--np-border);border-radius:12px;box-shadow:0 4px 16px rgba(10,18,34,.08);background:color-mix(in srgb,var(--np-panel) 92%,var(--np-bg));backdrop-filter:none}
+.np-search-side-top{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:9px 11px 5px}
+.np-search-side-title{display:flex;align-items:center;gap:6px;color:var(--np-text-2);font-size:11px;font-weight:650;letter-spacing:.04em;text-transform:uppercase}
+.np-search-side-title svg{color:var(--np-accent)}
+.np-search-modes{display:flex;gap:5px;padding:0 10px 7px}
+.np-search-modes button{flex:1;height:27px;border:1px solid var(--np-border);border-radius:7px;background:var(--np-panel-2);color:var(--np-text-2);font-size:11px;cursor:pointer}
+.np-search-modes button.active{background:color-mix(in srgb,var(--np-accent) 16%,var(--np-bg));border-color:color-mix(in srgb,var(--np-accent) 45%,var(--np-border));color:var(--np-accent);font-weight:650}
+.np-search-modes button:hover{border-color:color-mix(in srgb,var(--np-accent) 40%,var(--np-border))}
+.np-search-terms{padding:5px 11px 0;color:var(--np-text-3);font-size:10.5px;line-height:1.45;border-top:1px solid var(--np-border);word-break:break-word}
+.np-side-search .np-search-head{border-top:1px solid var(--np-border);border-bottom:1px solid var(--np-border);padding:8px 10px;background:transparent}
+.np-side-search .np-search-results{max-height:216px;padding:5px}
+.np-search-error{color:var(--np-danger)}
 .np-preview-shell{position:absolute;inset:0;overflow:hidden;background:var(--np-bg)}
 .np-preview{padding-top:28px!important;background:radial-gradient(100% 80% at 50% 0,color-mix(in srgb,var(--np-accent) 4%,var(--np-bg)) 0%,var(--np-bg) 50%)}
 .np-preview > *{content-visibility:auto;contain-intrinsic-size:auto 1.8em}

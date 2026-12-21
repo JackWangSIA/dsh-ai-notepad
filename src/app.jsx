@@ -427,42 +427,80 @@ function SearchPanel({ doc, preview }) {
   const state = useNotepad()
   const [query, setQuery] = React.useState('')
   const [active, setActive] = React.useState(0)
+  const [mode, setMode] = React.useState('fuzzy')
+  const [smartResults, setSmartResults] = React.useState([])
+  const [smartTerms, setSmartTerms] = React.useState([])
+  const [smartLoading, setSmartLoading] = React.useState(false)
+  const [smartError, setSmartError] = React.useState('')
   const inputRef = React.useRef(null)
   const deferredQuery = React.useDeferredValue(query)
   const kind = previewKind(doc) || 'text'
-  const results = React.useMemo(
+  const fuzzyResults = React.useMemo(
     () => searchDocument(doc?.content || '', deferredQuery, kind, 80),
     [doc?.content, deferredQuery, kind],
   )
+  const results = mode === 'smart' ? smartResults : fuzzyResults
   React.useEffect(() => {
-    if (!state.searchOpen) return
-    setActive(0)
+    if (!state.searchFocus) return
     const timer = setTimeout(() => {
       inputRef.current?.focus()
       inputRef.current?.select()
     }, 0)
     return () => clearTimeout(timer)
-  }, [state.searchOpen, doc?.id])
+  }, [state.searchFocus])
+  React.useEffect(() => setActive(0), [deferredQuery, doc?.id, mode])
   React.useEffect(() => {
-    const onKeyDown = event => {
-      const mod = event.ctrlKey || event.metaKey
-      if (mod && !event.shiftKey && !event.altKey && event.key.toLowerCase() === 'f') {
-        event.preventDefault()
-        event.stopPropagation()
-        openSearch()
-        return
-      }
-      if (event.key === 'Escape' && state.searchOpen) {
-        event.preventDefault()
-        event.stopPropagation()
-        closeSearch()
-      }
+    if (mode !== 'smart') {
+      setSmartResults([])
+      setSmartTerms([])
+      setSmartError('')
+      setSmartLoading(false)
+      return
     }
-    window.addEventListener('keydown', onKeyDown, true)
-    return () => window.removeEventListener('keydown', onKeyDown, true)
-  }, [state.searchOpen])
-  React.useEffect(() => setActive(0), [deferredQuery, doc?.id])
-  if (!state.searchOpen) return null
+    const text = deferredQuery.trim()
+    if (!text) {
+      setSmartResults([])
+      setSmartTerms([])
+      setSmartError('')
+      setSmartLoading(false)
+      return
+    }
+    let cancelled = false
+    setSmartLoading(true)
+    setSmartError('')
+    const timer = setTimeout(async () => {
+      try {
+        const response = await api('/semantic-search', { query: text })
+        if (cancelled) return
+        const terms = Array.isArray(response.terms) ? response.terms.filter(Boolean).slice(0, 10) : []
+        const merged = new Map()
+        const allTerms = [text, ...terms]
+        allTerms.forEach((term, index) => {
+          for (const result of searchDocument(doc?.content || '', term, kind, 30)) {
+            const score = result.score + (index === 0 ? 18 : Math.max(0, 10 - index))
+            const key = result.from + ':' + result.to
+            if (!merged.has(key) || merged.get(key).score < score) {
+              merged.set(key, { ...result, score, semantic: true, matchedTerm: term })
+            }
+          }
+        })
+        setSmartTerms(terms)
+        setSmartResults(Array.from(merged.values()).sort((a, b) => b.score - a.score || a.from - b.from).slice(0, 40))
+      } catch (error) {
+        if (!cancelled) {
+          setSmartResults([])
+          setSmartTerms([])
+          setSmartError(error?.message || t('searchNoResults'))
+        }
+      } finally {
+        if (!cancelled) setSmartLoading(false)
+      }
+    }, 420)
+    return () => {
+      cancelled = true
+      clearTimeout(timer)
+    }
+  }, [mode, deferredQuery, doc?.id, doc?.content, kind])
   const reveal = result => {
     if (!result) return
     if (preview) {
@@ -498,10 +536,31 @@ function SearchPanel({ doc, preview }) {
       setActive(index => Math.max(0, Math.min(results.length - 1, index - 1)))
     }
   }
-  const previewLabel = preview ? (kind === 'html' ? t('htmlPreviewMode') : t('previewMode')) : t('edit')
-  return h('section', { className: 'np-searchpanel', 'aria-label': t('find') },
+  const checking = query.trim() !== ''
+  return h('section', { className: 'np-searchpanel np-side-search', 'aria-label': t('find') },
+    h('div', { className: 'np-search-side-top' },
+      h('div', { className: 'np-search-side-title' },
+        h(SearchIcon, { size: 14 }),
+        h('span', null, t('searchTitle')),
+      ),
+      h('span', { className: 'np-search-count' }, checking
+        ? (results.length >= 80 ? '80+' : String(results.length))
+        : ''),
+    ),
+    h('div', { className: 'np-search-modes' },
+      h('button', {
+        type: 'button',
+        className: mode === 'fuzzy' ? 'active' : '',
+        onClick: () => setMode('fuzzy'),
+      }, t('searchFuzzyMode')),
+      h('button', {
+        type: 'button',
+        className: mode === 'smart' ? 'active' : '',
+        onClick: () => setMode('smart'),
+      }, t('searchSmartMode')),
+    ),
     h('div', { className: 'np-search-head' },
-      h('span', { className: 'np-search-icon' }, h(SearchIcon, { size: 16 })),
+      h('span', { className: 'np-search-icon' }, h(SearchIcon, { size: 15 })),
       h('input', {
         ref: inputRef,
         className: 'np-search-input',
@@ -511,10 +570,6 @@ function SearchPanel({ doc, preview }) {
         onKeyDown: onInputKeyDown,
         'aria-label': t('searchPlaceholder'),
       }),
-      h('span', { className: 'np-search-ai' }, t('searchAi')),
-      h('span', { className: 'np-search-count' }, query.trim()
-        ? (results.length >= 80 ? '80+' : String(results.length))
-        : previewLabel),
       h('button', {
         type: 'button',
         className: 'np-icon-btn',
@@ -529,30 +584,36 @@ function SearchPanel({ doc, preview }) {
         onClick: () => move(1),
         disabled: results.length === 0,
       }, '↓'),
-      h('button', {
+      query ? h('button', {
         type: 'button',
         className: 'np-icon-btn',
-        title: t('close'),
-        onClick: () => closeSearch(),
-      }, h(CloseIcon, { size: 14 })),
+        title: t('searchClear'),
+        onClick: () => setQuery(''),
+      }, h(CloseIcon, { size: 13 })) : null,
     ),
+    mode === 'smart' && smartTerms.length ? h('div', { className: 'np-search-terms' },
+      t('searchTerms') + ': ' + smartTerms.join(' · ')) : null,
     h('div', { className: 'np-search-results', role: 'listbox' },
-      query.trim() === ''
-        ? h('div', { className: 'np-search-empty' }, t('searchHint'))
-        : results.length === 0
-          ? h('div', { className: 'np-search-empty' }, t('searchNoResults'))
-          : results.map((result, index) => h('button', {
-            type: 'button',
-            role: 'option',
-            'aria-selected': index === active,
-            className: 'np-search-result' + (index === active ? ' active' : ''),
-            key: result.from + ':' + result.to + ':' + index,
-            onClick: () => { setActive(index); reveal(result) },
-          },
-            h('span', { className: 'np-search-line' }, 'L' + result.line),
-            h('span', { className: 'np-search-snippet' }, result.snippet),
-            result.score < 100 ? h('span', { className: 'np-search-fuzzy' }, t('searchFuzzy')) : null,
-          )),
+      smartLoading
+        ? h('div', { className: 'np-search-empty' }, h('span', { className: 'np-spin' }), ' ' + t('searchSmartLoading'))
+        : smartError
+          ? h('div', { className: 'np-search-empty np-search-error' }, smartError)
+          : query.trim() === ''
+            ? h('div', { className: 'np-search-empty' }, t('searchHint'))
+            : results.length === 0
+              ? h('div', { className: 'np-search-empty' }, t('searchNoResults'))
+              : results.map((result, index) => h('button', {
+                type: 'button',
+                role: 'option',
+                'aria-selected': index === active,
+                className: 'np-search-result' + (index === active ? ' active' : ''),
+                key: result.from + ':' + result.to + ':' + index,
+                onClick: () => { setActive(index); reveal(result) },
+              },
+                h('span', { className: 'np-search-line' }, 'L' + result.line),
+                h('span', { className: 'np-search-snippet' }, result.snippet),
+                result.semantic || result.score < 100 ? h('span', { className: 'np-search-fuzzy' }, result.semantic ? t('searchSemantic') : t('searchFuzzy')) : null,
+              )),
     ),
   )
 }
@@ -624,10 +685,14 @@ function AIPanel({ doc }) {
   const state = useNotepad()
   if (!state.ai.open || !doc) return null
   if (state.reviewOpen && state.review && state.review.docId === doc.id) {
-    return h('aside', { className: 'np-ai np-ai-review', 'aria-label': t('reviewDock') }, h(ReviewPanel, { review: state.review }))
+    return h('aside', { className: 'np-ai np-ai-review', 'aria-label': t('reviewDock') },
+      h(ReviewPanel, { review: state.review }),
+      h(SearchPanel, { doc, preview: doc.preview === true && !!previewKind(doc) }))
   }
   if (state.historyOpen) {
-    return h('aside', { className: 'np-ai np-ai-review', 'aria-label': t('history') }, h(HistoryPanel, { doc }))
+    return h('aside', { className: 'np-ai np-ai-review', 'aria-label': t('history') },
+      h(HistoryPanel, { doc }),
+      h(SearchPanel, { doc, preview: doc.preview === true && !!previewKind(doc) }))
   }
   const selection = doc.selection
   const hasSelection = !!(selection && selection.text)
@@ -713,6 +778,7 @@ function AIPanel({ doc }) {
         }, t(label)))),
       ),
     ),
+    h(SearchPanel, { doc, preview: doc.preview === true && !!previewKind(doc) }),
     state.ai.loading ? h('div', { className: 'np-ai-footer' },
       h('span', { className: 'np-spin' }),
       h('span', { style: { flex: 1 } }, t('loading')),
@@ -1164,7 +1230,6 @@ export function EditorPane({ onToggleFocus }) {
           )
           : h(NotepadEditor, { doc, key: doc.id }),
         h(FloatingBar, { doc }),
-        h(SearchPanel, { doc, preview }),
       ),
     ),
     h(AIPanel, { doc }),
@@ -1256,6 +1321,18 @@ function NotepadAppInner() {
     window.addEventListener('keydown', onKeyDown, true)
     return () => window.removeEventListener('keydown', onKeyDown, true)
   }, [toggleFocusMode])
+  React.useEffect(() => {
+    const onKeyDown = event => {
+      const mod = event.ctrlKey || event.metaKey
+      if (mod && !event.shiftKey && !event.altKey && event.key.toLowerCase() === 'f') {
+        event.preventDefault()
+        event.stopPropagation()
+        openSearch()
+      }
+    }
+    window.addEventListener('keydown', onKeyDown, true)
+    return () => window.removeEventListener('keydown', onKeyDown, true)
+  }, [])
   React.useEffect(() => {
     const node = rootRef.current
     if (!node) return

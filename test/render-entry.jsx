@@ -1,7 +1,7 @@
 import React from 'react'
 import { renderToString } from 'react-dom/server'
 import { NotepadApp, NotepadSettingsPage } from '../src/app.jsx'
-import { getState, newFile, setAboutOpen, setReview, setState } from '../src/store.js'
+import { getState, newFile, openSearch, closeSearch, setAboutOpen, setReview, setState } from '../src/store.js'
 
 export function renderApp() {
   if (getState().docs.length === 0) newFile()
@@ -88,5 +88,22 @@ export function renderPreview() {
     } : item),
   })
   const html = renderToString(React.createElement(NotepadApp))
+  return html
+}
+
+export function renderSearch() {
+  if (getState().docs.length === 0) newFile()
+  const doc = getState().docs[0]
+  setState({
+    docs: getState().docs.map(item => item.id === doc.id ? {
+      ...item,
+      name: 'search.md',
+      content: '# Search\n\n人工智能搜索 and **Markdown** preview',
+      preview: true,
+    } : item),
+  })
+  openSearch()
+  const html = renderToString(React.createElement(NotepadApp))
+  closeSearch()
   return html
 }

@@ -170,6 +170,7 @@ test('document search supports exact and fuzzy matching', () => {
   const formatted = store.searchDocument(content, 'Hello world', 'markdown')
   assert.ok(formatted.length > 0)
   assert.equal(store.searchDocument(content, '', 'markdown').length, 0)
+  assert.equal(store.searchDocument('苹果香蕉', '苹果手机', 'markdown').length, 0)
 })
 
 test('typing a custom instruction cannot combine with a preset action', async () => {

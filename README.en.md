@@ -98,7 +98,9 @@ Dirty content is written to a bounded recovery store about one second after typi
 
 - Markdown and HTML open in preview mode by default.
 - The preview/edit toggle sits in the main toolbar; the active preview mode is shown in the status bar, so no preview label row occupies the top of the document. `Ctrl+E` also works.
-- `Ctrl+F` opens a modern top search palette with exact search, typo/order fuzzy matching, snippets, and previous/next result navigation in both edit mode and Markdown/HTML previews.
+- Search lives permanently at the bottom of the right AI sidebar; `Ctrl+F` only focuses it.
+- Two modes: **Fuzzy search** (moderate tolerance for light typos and word-form differences) and **Smart search** (the current Harness model interprets the query and expands synonyms/related concepts before searching).
+- Results include snippets, source lines, and previous/next navigation in edit mode, Markdown preview, and HTML preview.
 - Switching modes preserves the last scroll and cursor position.
 - Markdown headings have fold controls in preview; the editor exposes the same headings through fold gutters. Nested lists render recursively by indentation.
 - Markdown preview HTML is cached by content, so selection and rail updates do not re-parse the whole document.

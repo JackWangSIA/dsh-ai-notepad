@@ -177,7 +177,7 @@ const MESSAGES = {
     limitAssoc: 'Windows 默认应用仍受 UserChoice 哈希保护，注册 Open With 后需要手动选择一次“始终使用”。',
     limitEditor: '预览是快速查看模式，可通过右上角按钮或 Ctrl+E 回到编辑，不提供完整的 WYSIWYG 富文本编辑。',
     limitSize: '单文件读取上限 64 MiB（超过 16 MiB 会提示大文件）；全文 AI 上下文约 120k 字符，超长文档会截断中间上下文。',
-    aboutUpdateCurrent: '当前版本：顶部智能模糊搜索（编辑/预览通用）；HTML 预览支持交互脚本、表单与按钮；预览切换移入主工具栏、预览标识移入状态栏，不再占用正文顶部。',
+    aboutUpdateCurrent: '当前版本：右侧 AI 栏底部常驻搜索，提供“模糊搜索”（适度容错）和“智能搜索”（按语义扩展）；HTML 预览支持交互按钮，预览切换在主工具栏、模式标识在状态栏。',
     aboutUpdatePrev: '此前版本：HTML iframe 内 F11、预览选区映射、Markdown 标题折叠与嵌套列表、搜索式字体选择器、Windows 文件关联与启动器。',
     fontSearch: '搜索字体…',
     fontRecommended: '推荐',
@@ -193,13 +193,21 @@ const MESSAGES = {
     htmlPreviewZoom: 'HTML 预览整体缩放',
     ctrlWheelHtml: 'Ctrl+滚轮（HTML）',
     find: '查找',
-    searchPlaceholder: '搜索文档，支持模糊匹配…',
+    searchPlaceholder: '输入搜索词…',
+    searchTitle: '搜索文档',
+    searchFuzzyMode: '模糊搜索',
+    searchSmartMode: '智能搜索',
+    searchSemantic: '语义',
+    searchSmartLoading: '正在理解输入并搜索…',
+    searchClear: '清空',
+    searchTerms: '语义扩展',
     searchAi: '智能模糊',
     searchPrev: '上一个结果',
     searchNext: '下一个结果',
-    searchHint: '输入关键词查找；支持错别字、词序和模糊匹配。',
+    searchHint: '模糊搜索：轻微错别字或词形差异；智能搜索：理解输入含义后扩展查找。',
     searchNoResults: '没有找到匹配内容',
     searchFuzzy: '模糊',
+    searchSmart: '智能',
     fileMenu: '文件',
     viewMenu: '视图',
     associationTitle: 'Windows 文件关联',
@@ -418,7 +426,7 @@ const MESSAGES = {
     limitAssoc: 'Windows still protects the default-app choice with UserChoice. After registering Open With, choose “Always use” once.',
     limitEditor: 'Preview is a quick reading mode; use the top-right button or Ctrl+E to return to editing. It is not a full WYSIWYG editor.',
     limitSize: 'File read limit 64 MiB (files over 16 MiB show a large-file warning); document AI context about 120k characters; very long documents omit the middle context.',
-    aboutUpdateCurrent: 'Current: top smart-fuzzy search across edit and preview; interactive HTML previews with scripts, forms and buttons; preview toggle in the main toolbar and preview status in the status bar, with no dedicated preview row.',
+    aboutUpdateCurrent: 'Current: search lives at the bottom of the right AI sidebar with Fuzzy search (moderate tolerance) and Smart search (semantic expansion); interactive HTML previews; preview toggle in the main toolbar and mode in the status bar.',
     aboutUpdatePrev: 'Earlier: F11 inside HTML iframe, preview-selection mapping, Markdown heading folding and nested lists, searchable font picker, Windows associations and launcher.',
     fontSearch: 'Search fonts…',
     fontRecommended: 'Recommended',
@@ -434,13 +442,21 @@ const MESSAGES = {
     htmlPreviewZoom: 'HTML preview zoom',
     ctrlWheelHtml: 'Ctrl+wheel (HTML)',
     find: 'Find',
-    searchPlaceholder: 'Search the document, fuzzily…',
+    searchPlaceholder: 'Type to search…',
+    searchTitle: 'Search document',
+    searchFuzzyMode: 'Fuzzy search',
+    searchSmartMode: 'Smart search',
+    searchSemantic: 'Semantic',
+    searchSmartLoading: 'Understanding the query and searching…',
+    searchClear: 'Clear',
+    searchTerms: 'Semantic terms',
     searchAi: 'Smart fuzzy',
     searchPrev: 'Previous result',
     searchNext: 'Next result',
-    searchHint: 'Type to search; typos, word order, and fuzzy matches are supported.',
+    searchHint: 'Fuzzy search tolerates light typos; Smart search expands the query by meaning.',
     searchNoResults: 'No matching content',
     searchFuzzy: 'Fuzzy',
+    searchSmart: 'Smart',
     fileMenu: 'File',
     viewMenu: 'View',
     associationTitle: 'Windows file associations',
@@ -618,6 +634,7 @@ const state = {
   autosaves: [],
   autosaveOpen: false,
   searchOpen: false,
+  searchFocus: 0,
   autosaveBusy: false,
   selectionReadyId: null,
   fonts: null,
@@ -752,7 +769,11 @@ export function resetSettings() {
 }
 
 export function openSearch() {
-  emit({ searchOpen: true })
+  emit({
+    searchOpen: true,
+    searchFocus: (state.searchFocus || 0) + 1,
+    ai: { ...state.ai, open: true },
+  })
 }
 
 export function closeSearch() {
@@ -1334,22 +1355,24 @@ function fuzzyTokenScore(query, token) {
   if (!query || !token) return 0
   if (query === token) return 100
   if (query.length >= 2 && token.startsWith(query)) return 88
-  if (token.length >= 3 && query.startsWith(token)) return 78
+  // Moderate typo tolerance: one edit for short terms, at most two for long terms.
+  const maxDistance = query.length >= 10 ? 2 : 1
+  if (Math.abs(query.length - token.length) <= 1) {
+    const distance = searchLevenshtein(query, token, maxDistance)
+    if (distance <= maxDistance) return 82 - distance * 12
+  }
+  // Allow a close typo inside a longer CJK/English token, but keep the window tight.
   if (token.length > query.length + 1) {
     let bestDistance = Infinity
-    for (const size of [query.length - 1, query.length, query.length + 1]) {
+    for (const size of [query.length, query.length + 1]) {
       if (size < 1 || size > token.length) continue
       for (let start = 0; start + size <= token.length; start += 1) {
-        const distance = searchLevenshtein(query, token.slice(start, start + size), 3)
+        const distance = searchLevenshtein(query, token.slice(start, start + size), 2)
         if (distance < bestDistance) bestDistance = distance
       }
     }
-    if (bestDistance <= 2) return 82 - bestDistance * 9
+    if (bestDistance <= 1) return 78 - bestDistance * 10
   }
-  const limit = Math.max(1, Math.min(3, Math.floor(Math.max(query.length, token.length) / 4)))
-  const distance = searchLevenshtein(query, token, limit)
-  if (distance <= limit) return 74 - distance * 9
-  if (query.length >= 2 && isSearchSubsequence(query, token)) return 52
   return 0
 }
 
@@ -1411,7 +1434,7 @@ export function searchDocument(content, query, kind = 'text', limit = 60) {
         let matched = true
         for (const queryToken of queryTokens) {
           let found = false
-          for (let lookahead = 0; lookahead < 4 && tokenIndex + lookahead < textTokens.length; lookahead += 1) {
+          for (let lookahead = 0; lookahead < 3 && tokenIndex + lookahead < textTokens.length; lookahead += 1) {
             const candidate = textTokens[tokenIndex + lookahead]
             const value = fuzzyTokenScore(queryToken.value, candidate.value)
             if (value >= 50) {
