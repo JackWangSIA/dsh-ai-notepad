@@ -2,6 +2,13 @@
 
 All notable changes to AI Notepad are documented here.
 
+## 1.5.1 — 2026-12-21
+
+- Search now has three mutually exclusive modes: **Exact search**, **Fuzzy search**, and **Smart search**.
+- Fuzzy search was tightened again: no broad arbitrary-character matching; only light typo, prefix, and close-window tolerance.
+- Removed the result dropdown/list; matches are highlighted directly in the editor or preview body.
+- Search input now appears above the mode buttons, and the compact status line shows the count and Enter hint.
+
 ## 1.5.0 — 2026-12-21
 
 - Search is now permanently embedded at the bottom of the right AI sidebar instead of opening as a floating overlay; Ctrl+F focuses the field but is no longer required.

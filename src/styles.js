@@ -478,6 +478,10 @@ export const CSS = `
 .np-side-search .np-search-head{border-top:1px solid var(--np-border);border-bottom:1px solid var(--np-border);padding:8px 10px;background:transparent}
 .np-side-search .np-search-results{max-height:216px;padding:5px}
 .np-search-error{color:var(--np-danger)}
+.np-search-status{padding:6px 11px 8px;color:var(--np-text-3);font-size:10.5px;line-height:1.4;border-top:1px solid var(--np-border);background:transparent}
+.np-search-status.error{color:var(--np-danger)}
+.np-search-hit{background:rgba(255,190,70,.38);border-radius:2px;box-shadow:inset 0 0 0 1px rgba(255,170,40,.25)}
+.np-search-hit-active{background:rgba(255,145,30,.6);border-radius:2px;box-shadow:inset 0 0 0 1px rgba(255,120,0,.45)}
 .np-preview-shell{position:absolute;inset:0;overflow:hidden;background:var(--np-bg)}
 .np-preview{padding-top:28px!important;background:radial-gradient(100% 80% at 50% 0,color-mix(in srgb,var(--np-accent) 4%,var(--np-bg)) 0%,var(--np-bg) 50%)}
 .np-preview > *{content-visibility:auto;contain-intrinsic-size:auto 1.8em}

@@ -167,6 +167,7 @@ test('document search supports exact and fuzzy matching', () => {
   assert.ok(exact.length > 0)
   const fuzzy = store.searchDocument(content, '人工只能', 'markdown')
   assert.ok(fuzzy.length > 0)
+  assert.equal(store.searchDocument(content, '人工只能', 'markdown', 60, 'exact').length, 0)
   const formatted = store.searchDocument(content, 'Hello world', 'markdown')
   assert.ok(formatted.length > 0)
   assert.equal(store.searchDocument(content, '', 'markdown').length, 0)

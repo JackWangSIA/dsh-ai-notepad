@@ -1,7 +1,8 @@
 import React from 'react'
-import { EditorState, Compartment } from '@codemirror/state'
+import { EditorState, Compartment, StateField, StateEffect } from '@codemirror/state'
 import {
   EditorView,
+  Decoration,
   keymap,
   highlightActiveLine,
   highlightActiveLineGutter,
@@ -43,6 +44,17 @@ import {
   setDocScroll,
   setDocAnchor,
 } from './store.js'
+
+const setSearchHitsEffect = StateEffect.define()
+const searchHitsField = StateField.define({
+  create() { return Decoration.none },
+  update(value, transaction) {
+    for (const effect of transaction.effects) {
+      if (effect.is(setSearchHitsEffect)) return effect.value
+    }
+    return value.map(transaction.changes)
+  },
+})
 
 const wrapCompartment = new Compartment()
 const tabSizeCompartment = new Compartment()
@@ -101,6 +113,7 @@ function createState(doc, settings) {
     highlightActiveLine(),
     highlightActiveLineGutter(),
     highlightSelectionMatches(),
+    searchHitsField,
     markdownFolding(doc),
     placeholder(t('emptyHint')),
     keymap.of([
@@ -266,7 +279,7 @@ export function NotepadEditor({ doc }) {
         openSearchPanel(view)
         view.focus()
       },
-      selectRange(from, to) {
+      selectRange(from, to, focus = true) {
         const length = view.state.doc.length
         const start = Math.max(0, Math.min(length, Number(from) || 0))
         const end = Math.max(start, Math.min(length, Number(to) || start))
@@ -274,7 +287,20 @@ export function NotepadEditor({ doc }) {
           selection: { anchor: start, head: end },
           effects: EditorView.scrollIntoView(start, { y: 'center' }),
         })
-        view.focus()
+        if (focus !== false) view.focus()
+      },
+      setSearchHits(ranges = [], active = 0) {
+        const length = view.state.doc.length
+        const marks = []
+        ranges.forEach((range, index) => {
+          const from = Math.max(0, Math.min(length, Number(range.from) || 0))
+          const to = Math.max(from, Math.min(length, Number(range.to) || from))
+          if (to <= from) return
+          marks.push(Decoration.mark({
+            class: index === active ? 'np-search-hit np-search-hit-active' : 'np-search-hit',
+          }).range(from, to))
+        })
+        view.dispatch({ effects: setSearchHitsEffect.of(Decoration.set(marks, true)) })
       },
       replaceAll(text) {
         view.dispatch({ changes: { from: 0, to: view.state.doc.length, insert: text } })

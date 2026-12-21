@@ -71,6 +71,7 @@ test('NotepadApp and settings page render without throwing', async () => {
   const search = module.renderSearch()
   assert.match(search, /np-searchpanel/)
   assert.match(search, /np-search-modes/)
+  assert.match(search, /准确搜索|Exact search/)
   assert.match(search, /模糊搜索|Fuzzy search/)
   assert.match(search, /智能搜索|Smart search/)
 

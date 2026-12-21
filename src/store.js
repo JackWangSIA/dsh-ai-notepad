@@ -177,7 +177,7 @@ const MESSAGES = {
     limitAssoc: 'Windows 默认应用仍受 UserChoice 哈希保护，注册 Open With 后需要手动选择一次“始终使用”。',
     limitEditor: '预览是快速查看模式，可通过右上角按钮或 Ctrl+E 回到编辑，不提供完整的 WYSIWYG 富文本编辑。',
     limitSize: '单文件读取上限 64 MiB（超过 16 MiB 会提示大文件）；全文 AI 上下文约 120k 字符，超长文档会截断中间上下文。',
-    aboutUpdateCurrent: '当前版本：右侧 AI 栏底部常驻搜索，提供“模糊搜索”（适度容错）和“智能搜索”（按语义扩展）；HTML 预览支持交互按钮，预览切换在主工具栏、模式标识在状态栏。',
+    aboutUpdateCurrent: '当前版本：右侧 AI 栏底部常驻搜索，提供准确 / 模糊 / 智能三种模式；搜索输入在上、模式按钮在下；不在下拉框列出结果，直接在正文中高亮；模糊范围进一步收紧。',
     aboutUpdatePrev: '此前版本：HTML iframe 内 F11、预览选区映射、Markdown 标题折叠与嵌套列表、搜索式字体选择器、Windows 文件关联与启动器。',
     fontSearch: '搜索字体…',
     fontRecommended: '推荐',
@@ -196,11 +196,15 @@ const MESSAGES = {
     searchPlaceholder: '输入搜索词…',
     searchTitle: '搜索文档',
     searchFuzzyMode: '模糊搜索',
+    searchExactMode: '准确搜索',
     searchSmartMode: '智能搜索',
+    searchExact: '准确',
     searchSemantic: '语义',
     searchSmartLoading: '正在理解输入并搜索…',
     searchClear: '清空',
     searchTerms: '语义扩展',
+    searchResults: '个结果',
+    searchEnterHint: '按 Enter 跳转',
     searchAi: '智能模糊',
     searchPrev: '上一个结果',
     searchNext: '下一个结果',
@@ -426,7 +430,7 @@ const MESSAGES = {
     limitAssoc: 'Windows still protects the default-app choice with UserChoice. After registering Open With, choose “Always use” once.',
     limitEditor: 'Preview is a quick reading mode; use the top-right button or Ctrl+E to return to editing. It is not a full WYSIWYG editor.',
     limitSize: 'File read limit 64 MiB (files over 16 MiB show a large-file warning); document AI context about 120k characters; very long documents omit the middle context.',
-    aboutUpdateCurrent: 'Current: search lives at the bottom of the right AI sidebar with Fuzzy search (moderate tolerance) and Smart search (semantic expansion); interactive HTML previews; preview toggle in the main toolbar and mode in the status bar.',
+    aboutUpdateCurrent: 'Current: search lives at the bottom of the right AI sidebar with Exact, Fuzzy and Smart modes; input first, mode buttons below; no result dropdown, with in-document highlighting and a tighter fuzzy range.',
     aboutUpdatePrev: 'Earlier: F11 inside HTML iframe, preview-selection mapping, Markdown heading folding and nested lists, searchable font picker, Windows associations and launcher.',
     fontSearch: 'Search fonts…',
     fontRecommended: 'Recommended',
@@ -445,11 +449,15 @@ const MESSAGES = {
     searchPlaceholder: 'Type to search…',
     searchTitle: 'Search document',
     searchFuzzyMode: 'Fuzzy search',
+    searchExactMode: 'Exact search',
     searchSmartMode: 'Smart search',
+    searchExact: 'Exact',
     searchSemantic: 'Semantic',
     searchSmartLoading: 'Understanding the query and searching…',
     searchClear: 'Clear',
     searchTerms: 'Semantic terms',
+    searchResults: 'results',
+    searchEnterHint: 'Enter to jump',
     searchAi: 'Smart fuzzy',
     searchPrev: 'Previous result',
     searchNext: 'Next result',
@@ -1354,24 +1362,18 @@ function isSearchSubsequence(query, value) {
 function fuzzyTokenScore(query, token) {
   if (!query || !token) return 0
   if (query === token) return 100
-  if (query.length >= 2 && token.startsWith(query)) return 88
-  // Moderate typo tolerance: one edit for short terms, at most two for long terms.
-  const maxDistance = query.length >= 10 ? 2 : 1
-  if (Math.abs(query.length - token.length) <= 1) {
-    const distance = searchLevenshtein(query, token, maxDistance)
-    if (distance <= maxDistance) return 82 - distance * 12
-  }
-  // Allow a close typo inside a longer CJK/English token, but keep the window tight.
-  if (token.length > query.length + 1) {
+  if (query.length >= 3 && token.startsWith(query) && token.length <= query.length + 8) return 86
+  // Moderate typo tolerance: one edit, and not unrelated short words.
+  const distance = searchLevenshtein(query, token, 1)
+  if (Math.abs(query.length - token.length) <= 1 && distance <= 1) return 80 - distance * 10
+  // Allow one typo inside a longer CJK/English token, with a same-length window.
+  if (query.length >= 3 && token.length > query.length + 1) {
     let bestDistance = Infinity
-    for (const size of [query.length, query.length + 1]) {
-      if (size < 1 || size > token.length) continue
-      for (let start = 0; start + size <= token.length; start += 1) {
-        const distance = searchLevenshtein(query, token.slice(start, start + size), 2)
-        if (distance < bestDistance) bestDistance = distance
-      }
+    for (let start = 0; start + query.length <= token.length; start += 1) {
+      const value = searchLevenshtein(query, token.slice(start, start + query.length), 1)
+      if (value < bestDistance) bestDistance = value
     }
-    if (bestDistance <= 1) return 78 - bestDistance * 10
+    if (bestDistance <= 1) return 76
   }
   return 0
 }
@@ -1390,7 +1392,7 @@ function searchTokens(text) {
   return tokens
 }
 
-export function searchDocument(content, query, kind = 'text', limit = 60) {
+export function searchDocument(content, query, kind = 'text', limit = 60, mode = 'fuzzy') {
   const source = String(content || '')
   const raw = String(query || '').trim()
   if (!raw || source.length === 0) return []
@@ -1417,7 +1419,7 @@ export function searchDocument(content, query, kind = 'text', limit = 60) {
     exactAt = lowerHaystack.indexOf(normalizedQuery, exactAt + Math.max(1, normalizedQuery.length))
   }
 
-  if (results.length < limit) {
+  if (mode !== 'exact' && results.length < limit) {
     const queryTokens = searchTokens(raw)
     const textTokens = searchTokens(haystack)
     if (queryTokens.length === 1) {
@@ -1425,7 +1427,7 @@ export function searchDocument(content, query, kind = 'text', limit = 60) {
       for (const target of textTokens) {
         if (results.length >= limit) break
         const score = fuzzyTokenScore(token, target.value)
-        if (score >= 50) push(target.start, target.end, score)
+        if (score >= 75) push(target.start, target.end, score)
       }
     } else if (queryTokens.length > 1) {
       for (let index = 0; index < textTokens.length && results.length < limit; index += 1) {
@@ -1434,10 +1436,10 @@ export function searchDocument(content, query, kind = 'text', limit = 60) {
         let matched = true
         for (const queryToken of queryTokens) {
           let found = false
-          for (let lookahead = 0; lookahead < 3 && tokenIndex + lookahead < textTokens.length; lookahead += 1) {
+          for (let lookahead = 0; lookahead < 2 && tokenIndex + lookahead < textTokens.length; lookahead += 1) {
             const candidate = textTokens[tokenIndex + lookahead]
             const value = fuzzyTokenScore(queryToken.value, candidate.value)
-            if (value >= 50) {
+            if (value >= 75) {
               score += value
               tokenIndex += lookahead + 1
               found = true

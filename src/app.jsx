@@ -427,17 +427,18 @@ function SearchPanel({ doc, preview }) {
   const state = useNotepad()
   const [query, setQuery] = React.useState('')
   const [active, setActive] = React.useState(0)
-  const [mode, setMode] = React.useState('fuzzy')
+  const [mode, setMode] = React.useState('exact')
   const [smartResults, setSmartResults] = React.useState([])
   const [smartTerms, setSmartTerms] = React.useState([])
   const [smartLoading, setSmartLoading] = React.useState(false)
   const [smartError, setSmartError] = React.useState('')
   const inputRef = React.useRef(null)
+  const autoRevealRef = React.useRef('')
   const deferredQuery = React.useDeferredValue(query)
   const kind = previewKind(doc) || 'text'
   const fuzzyResults = React.useMemo(
-    () => searchDocument(doc?.content || '', deferredQuery, kind, 80),
-    [doc?.content, deferredQuery, kind],
+    () => searchDocument(doc?.content || '', deferredQuery, kind, 80, mode === 'exact' ? 'exact' : 'fuzzy'),
+    [doc?.content, deferredQuery, kind, mode],
   )
   const results = mode === 'smart' ? smartResults : fuzzyResults
   React.useEffect(() => {
@@ -468,6 +469,7 @@ function SearchPanel({ doc, preview }) {
     let cancelled = false
     setSmartLoading(true)
     setSmartError('')
+    setSmartResults([])
     const timer = setTimeout(async () => {
       try {
         const response = await api('/semantic-search', { query: text })
@@ -476,7 +478,7 @@ function SearchPanel({ doc, preview }) {
         const merged = new Map()
         const allTerms = [text, ...terms]
         allTerms.forEach((term, index) => {
-          for (const result of searchDocument(doc?.content || '', term, kind, 30)) {
+          for (const result of searchDocument(doc?.content || '', term, kind, 30, 'fuzzy')) {
             const score = result.score + (index === 0 ? 18 : Math.max(0, 10 - index))
             const key = result.from + ':' + result.to
             if (!merged.has(key) || merged.get(key).score < score) {
@@ -485,7 +487,7 @@ function SearchPanel({ doc, preview }) {
           }
         })
         setSmartTerms(terms)
-        setSmartResults(Array.from(merged.values()).sort((a, b) => b.score - a.score || a.from - b.from).slice(0, 40))
+        setSmartResults(Array.from(merged.values()).sort((a, b) => b.score - a.score || a.from - b.from).slice(0, 60))
       } catch (error) {
         if (!cancelled) {
           setSmartResults([])
@@ -501,6 +503,44 @@ function SearchPanel({ doc, preview }) {
       clearTimeout(timer)
     }
   }, [mode, deferredQuery, doc?.id, doc?.content, kind])
+  const highlighted = mode === 'smart' && smartLoading ? [] : results
+  React.useEffect(() => {
+    const payload = highlighted.map(result => ({ from: result.from, to: result.to, matchText: result.matchText }))
+    if (preview) {
+      window.dispatchEvent(new CustomEvent('np-search-highlight', {
+        detail: { docId: doc.id, results: payload, active, query: deferredQuery, mode },
+      }))
+    } else {
+      getState().editorBridge?.setSearchHits?.(payload, active)
+    }
+  }, [highlighted, active, preview, doc?.id, mode, deferredQuery])
+  React.useEffect(() => {
+    return () => {
+      if (preview) {
+        window.dispatchEvent(new CustomEvent('np-search-highlight', {
+          detail: { docId: doc.id, results: [], active: 0, query: '', mode },
+        }))
+      } else {
+        getState().editorBridge?.setSearchHits?.([], 0)
+      }
+    }
+  }, [preview, doc?.id])
+  React.useEffect(() => {
+    if (!query.trim() || smartLoading || results.length === 0) return
+    const key = doc?.id + '|' + mode + '|' + deferredQuery
+    if (autoRevealRef.current === key) return
+    autoRevealRef.current = key
+    const first = results[0]
+    if (first) {
+      if (preview) {
+        window.dispatchEvent(new CustomEvent('np-search-reveal', {
+          detail: { docId: doc.id, from: first.from, to: first.to, line: first.line, query, matchText: first.matchText },
+        }))
+      } else {
+        getState().editorBridge?.selectRange?.(first.from, first.to, false)
+      }
+    }
+  }, [results, mode, deferredQuery, smartLoading, doc?.id, preview])
   const reveal = result => {
     if (!result) return
     if (preview) {
@@ -516,7 +556,7 @@ function SearchPanel({ doc, preview }) {
       }))
       return
     }
-    getState().editorBridge?.selectRange?.(result.from, result.to)
+    getState().editorBridge?.selectRange?.(result.from, result.to, false)
   }
   const move = direction => {
     if (results.length === 0) return
@@ -530,35 +570,21 @@ function SearchPanel({ doc, preview }) {
       move(event.shiftKey ? -1 : 1)
     } else if (event.key === 'ArrowDown') {
       event.preventDefault()
-      setActive(index => Math.min(results.length - 1, Math.max(0, index + 1)))
+      move(1)
     } else if (event.key === 'ArrowUp') {
       event.preventDefault()
-      setActive(index => Math.max(0, Math.min(results.length - 1, index - 1)))
+      move(-1)
     }
   }
-  const checking = query.trim() !== ''
+  const showCount = query.trim() !== '' && !smartLoading && !smartError
+  const status = smartLoading
+    ? t('searchSmartLoading')
+    : smartError
+      ? smartError
+      : showCount
+        ? (results.length ? results.length + ' ' + t('searchResults') + ' · ' + t('searchEnterHint') : t('searchNoResults'))
+        : t('searchHint')
   return h('section', { className: 'np-searchpanel np-side-search', 'aria-label': t('find') },
-    h('div', { className: 'np-search-side-top' },
-      h('div', { className: 'np-search-side-title' },
-        h(SearchIcon, { size: 14 }),
-        h('span', null, t('searchTitle')),
-      ),
-      h('span', { className: 'np-search-count' }, checking
-        ? (results.length >= 80 ? '80+' : String(results.length))
-        : ''),
-    ),
-    h('div', { className: 'np-search-modes' },
-      h('button', {
-        type: 'button',
-        className: mode === 'fuzzy' ? 'active' : '',
-        onClick: () => setMode('fuzzy'),
-      }, t('searchFuzzyMode')),
-      h('button', {
-        type: 'button',
-        className: mode === 'smart' ? 'active' : '',
-        onClick: () => setMode('smart'),
-      }, t('searchSmartMode')),
-    ),
     h('div', { className: 'np-search-head' },
       h('span', { className: 'np-search-icon' }, h(SearchIcon, { size: 15 })),
       h('input', {
@@ -591,30 +617,25 @@ function SearchPanel({ doc, preview }) {
         onClick: () => setQuery(''),
       }, h(CloseIcon, { size: 13 })) : null,
     ),
-    mode === 'smart' && smartTerms.length ? h('div', { className: 'np-search-terms' },
-      t('searchTerms') + ': ' + smartTerms.join(' · ')) : null,
-    h('div', { className: 'np-search-results', role: 'listbox' },
-      smartLoading
-        ? h('div', { className: 'np-search-empty' }, h('span', { className: 'np-spin' }), ' ' + t('searchSmartLoading'))
-        : smartError
-          ? h('div', { className: 'np-search-empty np-search-error' }, smartError)
-          : query.trim() === ''
-            ? h('div', { className: 'np-search-empty' }, t('searchHint'))
-            : results.length === 0
-              ? h('div', { className: 'np-search-empty' }, t('searchNoResults'))
-              : results.map((result, index) => h('button', {
-                type: 'button',
-                role: 'option',
-                'aria-selected': index === active,
-                className: 'np-search-result' + (index === active ? ' active' : ''),
-                key: result.from + ':' + result.to + ':' + index,
-                onClick: () => { setActive(index); reveal(result) },
-              },
-                h('span', { className: 'np-search-line' }, 'L' + result.line),
-                h('span', { className: 'np-search-snippet' }, result.snippet),
-                result.semantic || result.score < 100 ? h('span', { className: 'np-search-fuzzy' }, result.semantic ? t('searchSemantic') : t('searchFuzzy')) : null,
-              )),
+    h('div', { className: 'np-search-modes' },
+      h('button', {
+        type: 'button',
+        className: mode === 'exact' ? 'active' : '',
+        onClick: () => setMode('exact'),
+      }, t('searchExactMode')),
+      h('button', {
+        type: 'button',
+        className: mode === 'fuzzy' ? 'active' : '',
+        onClick: () => setMode('fuzzy'),
+      }, t('searchFuzzyMode')),
+      h('button', {
+        type: 'button',
+        className: mode === 'smart' ? 'active' : '',
+        onClick: () => setMode('smart'),
+        title: smartTerms.length ? t('searchTerms') + ': ' + smartTerms.join(' · ') : t('searchSmartMode'),
+      }, t('searchSmartMode')),
     ),
+    h('div', { className: 'np-search-status' + (smartError ? ' error' : '') }, status),
   )
 }
 
@@ -866,6 +887,66 @@ function revealDomText(root, text) {
   }
 }
 
+function applyDomSearchHighlights(root, results = [], active = 0) {
+  try {
+    const doc = root.ownerDocument || root
+    const win = doc.defaultView
+    if (!win?.CSS?.highlights || typeof win.Highlight !== 'function') return false
+    win.CSS.highlights.delete('np-search')
+    win.CSS.highlights.delete('np-search-active')
+    const terms = Array.from(new Set((results || []).map(result => result.matchText).filter(Boolean)))
+    if (!terms.length) return true
+    if (!doc.getElementById('np-search-highlight-style')) {
+      const style = doc.createElement('style')
+      style.id = 'np-search-highlight-style'
+      style.textContent = '::highlight(np-search){background-color:rgba(255,190,70,.38);color:inherit}::highlight(np-search-active){background-color:rgba(255,145,30,.58);color:inherit}'
+      doc.head?.appendChild(style)
+    }
+    const searchRoot = root.nodeType === 9 ? root.body : root
+    if (!searchRoot) return false
+    const walker = doc.createTreeWalker(searchRoot, 4)
+    const pieces = []
+    let full = ''
+    let node
+    while ((node = walker.nextNode())) {
+      if (node.parentElement?.closest?.('script,style')) continue
+      const value = node.nodeValue || ''
+      if (!value) continue
+      pieces.push({ node, start: full.length, end: full.length + value.length })
+      full += value
+    }
+    const lower = full.toLowerCase()
+    const makeRanges = term => {
+      const needle = String(term || '').toLowerCase()
+      if (!needle) return []
+      const ranges = []
+      let at = lower.indexOf(needle)
+      while (at !== -1 && ranges.length < 240) {
+        const end = at + needle.length
+        const startPiece = pieces.find(item => at >= item.start && at < item.end)
+        const endPiece = pieces.find(item => end > item.start && end <= item.end)
+        if (startPiece && endPiece) {
+          const range = doc.createRange()
+          range.setStart(startPiece.node, at - startPiece.start)
+          range.setEnd(endPiece.node, end - endPiece.start)
+          ranges.push(range)
+        }
+        at = lower.indexOf(needle, at + Math.max(1, needle.length))
+      }
+      return ranges
+    }
+    const ranges = []
+    for (const term of terms) ranges.push(...makeRanges(term))
+    if (ranges.length) win.CSS.highlights.set('np-search', new win.Highlight(...ranges))
+    const activeTerm = results[active]?.matchText
+    const activeRanges = activeTerm ? makeRanges(activeTerm) : []
+    if (activeRanges.length) win.CSS.highlights.set('np-search-active', new win.Highlight(...activeRanges))
+    return true
+  } catch {
+    return false
+  }
+}
+
 function MarkdownPreview({ doc }) {
   const deferred = React.useDeferredValue(doc.content)
   const html = React.useMemo(() => markdownHtml(deferred), [deferred])
@@ -923,7 +1004,16 @@ function MarkdownPreview({ doc }) {
       }
     }
     window.addEventListener('np-search-reveal', onSearch)
-    return () => window.removeEventListener('np-search-reveal', onSearch)
+    const onHighlight = event => {
+      if (event.detail?.docId !== doc.id) return
+      applyDomSearchHighlights(ref.current, event.detail?.results || [], event.detail?.active || 0)
+    }
+    window.addEventListener('np-search-highlight', onHighlight)
+    return () => {
+      window.removeEventListener('np-search-reveal', onSearch)
+      window.removeEventListener('np-search-highlight', onHighlight)
+      try { window.CSS?.highlights?.delete('np-search'); window.CSS?.highlights?.delete('np-search-active') } catch {}
+    }
   }, [doc.id])
   const toggleFold = event => {
     const button = event.target.closest?.('.np-md-fold')
@@ -1133,7 +1223,22 @@ function HtmlPreview({ doc, onToggleFocus }) {
       try { frameRef.current?.contentWindow?.find(event.detail?.query || '') } catch {}
     }
     window.addEventListener('np-search-reveal', onSearch)
-    return () => window.removeEventListener('np-search-reveal', onSearch)
+    const onHighlight = event => {
+      if (event.detail?.docId !== doc.id) return
+      const contentDocument = frameRef.current?.contentDocument
+      if (!contentDocument?.body) return
+      applyDomSearchHighlights(contentDocument.body, event.detail?.results || [], event.detail?.active || 0)
+    }
+    window.addEventListener('np-search-highlight', onHighlight)
+    return () => {
+      window.removeEventListener('np-search-reveal', onSearch)
+      window.removeEventListener('np-search-highlight', onHighlight)
+      try {
+        const win = frameRef.current?.contentWindow
+        win?.CSS?.highlights?.delete('np-search')
+        win?.CSS?.highlights?.delete('np-search-active')
+      } catch {}
+    }
   }, [doc.id])
   return h('div', { className: 'np-html-preview' },
     error ? h('div', { className: 'np-preview-error' }, h(WarnIcon, { size: 16 }), h('span', null, error)) : null,
