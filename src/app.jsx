@@ -426,6 +426,7 @@ const FULL_ACTIONS = [
 function SearchPanel({ doc, preview }) {
   const state = useNotepad()
   const [query, setQuery] = React.useState('')
+  const [draft, setDraft] = React.useState('')
   const [active, setActive] = React.useState(0)
   const [mode, setMode] = React.useState('exact')
   const [smartResults, setSmartResults] = React.useState([])
@@ -434,6 +435,7 @@ function SearchPanel({ doc, preview }) {
   const [smartError, setSmartError] = React.useState('')
   const inputRef = React.useRef(null)
   const autoRevealRef = React.useRef('')
+  const composingRef = React.useRef(false)
   const deferredQuery = React.useDeferredValue(query)
   const kind = previewKind(doc) || 'text'
   const fuzzyResults = React.useMemo(
@@ -565,6 +567,7 @@ function SearchPanel({ doc, preview }) {
     reveal(results[next])
   }
   const onInputKeyDown = event => {
+    if (composingRef.current || event.nativeEvent?.isComposing) return
     if (event.key === 'Enter') {
       event.preventDefault()
       move(event.shiftKey ? -1 : 1)
@@ -590,9 +593,21 @@ function SearchPanel({ doc, preview }) {
       h('input', {
         ref: inputRef,
         className: 'np-search-input',
-        value: query,
+        value: draft,
         placeholder: t('searchPlaceholder'),
-        onChange: event => setQuery(event.target.value),
+        onChange: event => {
+          const value = event.target.value
+          setDraft(value)
+          if (composingRef.current || event.nativeEvent?.isComposing) return
+          setQuery(value)
+        },
+        onCompositionStart: () => { composingRef.current = true },
+        onCompositionEnd: event => {
+          composingRef.current = false
+          const value = event.currentTarget.value
+          setDraft(value)
+          setQuery(value)
+        },
         onKeyDown: onInputKeyDown,
         'aria-label': t('searchPlaceholder'),
       }),
@@ -610,11 +625,11 @@ function SearchPanel({ doc, preview }) {
         onClick: () => move(1),
         disabled: results.length === 0,
       }, '↓'),
-      query ? h('button', {
+      query || draft ? h('button', {
         type: 'button',
         className: 'np-icon-btn',
         title: t('searchClear'),
-        onClick: () => setQuery(''),
+        onClick: () => { setDraft(''); setQuery('') },
       }, h(CloseIcon, { size: 13 })) : null,
     ),
     h('div', { className: 'np-search-modes' },

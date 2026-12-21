@@ -100,6 +100,7 @@ Dirty content is written to a bounded recovery store about one second after typi
 - The preview/edit toggle sits in the main toolbar; the active preview mode is shown in the status bar, so no preview label row occupies the top of the document. `Ctrl+E` also works.
 - Search lives permanently at the bottom of the right AI sidebar; `Ctrl+F` only focuses it.
 - The input is above the mode buttons, with three mutually exclusive modes: **Exact search** (literal), **Fuzzy search** (only very light typo/form tolerance), and **Smart search** (the current Harness model interprets the query and expands synonyms/related concepts).
+- CJK IME composition is respected: pinyin/intermediate letters are not searched until composition is committed; Enter and arrow navigation are also ignored while composing.
 - No result dropdown: matches are highlighted directly in the editor or preview body; the compact status line shows the count and jump hint.
 - Use `↑` / `↓` or `Enter` / `Shift+Enter` to jump between results in edit mode, Markdown preview, and HTML preview.
 - Switching modes preserves the last scroll and cursor position.

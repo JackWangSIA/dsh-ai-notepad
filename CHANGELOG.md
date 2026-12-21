@@ -2,6 +2,11 @@
 
 All notable changes to AI Notepad are documented here.
 
+## 1.5.2 — 2026-12-21
+
+- Search now waits for Chinese/Japanese/Korean IME composition to finish before searching, so pinyin/intermediate letters no longer trigger transient searches.
+- Enter, arrow-key navigation, and search-mode actions are ignored while an IME composition is active.
+
 ## 1.5.1 — 2026-12-21
 
 - Search now has three mutually exclusive modes: **Exact search**, **Fuzzy search**, and **Smart search**.
