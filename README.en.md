@@ -77,22 +77,17 @@ The summary is appended after a separator, and the original document is preserve
 - Revert an older **non-overlapping** change and later changes stay intact.
 - If a change overlaps later content, or a whole-document change is followed by more edits, it is marked **not independently revertible** instead of silently discarding later work.
 
-### Crash-safe autosave
+### Keep every open tab
 
-Dirty content is written to a bounded recovery store about one second after typing stops:
+Every tab that has not been closed is part of the next session: saved files, dirty files, and untitled drafts all reappear automatically on the next plugin start, with no recovery prompt.
 
-```text
-~/.dsh/ai-notepad/autosave/
-```
-
-- No second full-text copy is retained in memory.
-- One debounced timer per dirty document; the recovery list loads metadata only.
-- At most 20 recovery entries or 64 MiB are kept.
-- Empty drafts do not create recovery entries and are never offered for restore on startup.
-- Normal exit, reload, and restart preserve unsaved files through the session without a browser leave prompt; only drafts not covered by the saved session show the recovery prompt.
-- After a crash or forced exit, the next start offers **Restore / Discard / Discard all / Later**.
-- Restored content opens as a new unsaved document and never overwrites the original file.
-- A normal save removes the recovery copy.
+- After about one second of inactivity, dirty content is written to the host autosave directory `~/.dsh/ai-notepad/autosave/`.
+- localStorage stores only small session metadata (tab order, names, paths, cursor, scroll position, and snapshot ids), never file bodies, keeping browser storage fast.
+- Saved files are re-read from disk on restart; dirty files and untitled drafts are restored from the host autosave copy as dirty tabs.
+- Orphan autosave snapshots left by a crash are silently restored as tabs instead of opening a recovery dialog.
+- Open tabs are not pruned by fixed 20-entry or 64 MiB limits; closing a tab drops its snapshot, and a normal save drops its copy as well.
+- A same-origin beacon flushes dirty-tab snapshots when the page is closing, narrowing the last debounce window.
+- Recovery never overwrites the original file; a normal save remains the source of truth.
 
 ### Markdown and HTML preview
 
@@ -217,7 +212,7 @@ Before publishing, run `pnpm run check:release` and follow the [release checklis
 - History is per document and session-only. It is not persisted across restarts; autosave covers draft recovery, not the history ledger.
 - HTML previews execute scripts, forms, popups, and downloads from local HTML inside the sandbox, so they are not a safe sandbox for untrusted pages; only open trusted local HTML files.
 - External images in HTML previews may fail to copy because of browser CORS rules.
-- Autosave is a recovery copy, not a substitute for saving. A normal save is still the source of truth.
+- Autosave copies preserve open-tab state and are not a substitute for saving; a normal save is still the source of truth. Closing a tab clears its copy.
 
 ## License
 

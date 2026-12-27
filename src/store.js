@@ -177,7 +177,7 @@ const MESSAGES = {
     limitAssoc: 'Windows 默认应用仍受 UserChoice 哈希保护，注册 Open With 后需要手动选择一次“始终使用”。',
     limitEditor: '预览是快速查看模式，可通过右上角按钮或 Ctrl+E 回到编辑，不提供完整的 WYSIWYG 富文本编辑。',
     limitSize: '单文件读取上限 64 MiB（超过 16 MiB 会提示大文件）；全文 AI 上下文约 120k 字符，超长文档会截断中间上下文。',
-    aboutUpdateCurrent: '当前版本：右侧搜索支持准确 / 模糊 / 智能三种模式、正文高亮和更窄的模糊范围；中文输入法组合输入期间不提前搜索，选词完成后才搜索。',
+    aboutUpdateCurrent: '当前版本：所有未关闭的标签自动保留并恢复，不再弹出恢复提示；已保存文件重读磁盘，未保存/未命名内容用 Host 自动保存副本；会话只存小型元数据。',
     aboutUpdatePrev: '此前版本：HTML iframe 内 F11、预览选区映射、Markdown 标题折叠与嵌套列表、搜索式字体选择器、Windows 文件关联与启动器。',
     fontSearch: '搜索字体…',
     fontRecommended: '推荐',
@@ -430,7 +430,7 @@ const MESSAGES = {
     limitAssoc: 'Windows still protects the default-app choice with UserChoice. After registering Open With, choose “Always use” once.',
     limitEditor: 'Preview is a quick reading mode; use the top-right button or Ctrl+E to return to editing. It is not a full WYSIWYG editor.',
     limitSize: 'File read limit 64 MiB (files over 16 MiB show a large-file warning); document AI context about 120k characters; very long documents omit the middle context.',
-    aboutUpdateCurrent: 'Current: right-side search with Exact, Fuzzy and Smart modes, in-document highlighting, tighter fuzzy matching, and no searching during CJK IME composition until text is committed.',
+    aboutUpdateCurrent: 'Current: every open tab is kept and restored automatically with no recovery prompt; clean files reload from disk and dirty/untitled content uses host autosave copies while session metadata stays small.',
     aboutUpdatePrev: 'Earlier: F11 inside HTML iframe, preview-selection mapping, Markdown heading folding and nested lists, searchable font picker, Windows associations and launcher.',
     fontSearch: 'Search fonts…',
     fontRecommended: 'Recommended',
@@ -687,7 +687,6 @@ function saveSessionNow() {
   }
   const docs = []
   for (const doc of state.docs) {
-    if (!doc.path && !doc.dirty) continue
     if (doc.path) positionCache[pathKey(doc.path)] = docPosition(doc)
     docs.push({
       id: doc.id,
@@ -708,7 +707,7 @@ function saveSessionNow() {
   const active = state.docs.find(doc => doc.id === state.activeId)
   try {
     localStorage.setItem(SESSION_KEY, JSON.stringify({
-      docs: docs.slice(0, 20),
+      docs,
       activePath: active?.path || null,
       activeId: active?.id || null,
       at: Date.now(),
@@ -726,8 +725,31 @@ function scheduleSessionSave() {
   }, 350)
 }
 
+function flushDirtyAutosaves() {
+  try {
+    if (!state.host || typeof navigator === 'undefined' || typeof navigator.sendBeacon !== 'function') return
+    for (const doc of state.docs) {
+      if (!doc?.id || !doc.dirty || !doc.content) continue
+      const body = JSON.stringify({
+        action: 'save',
+        id: doc.id,
+        name: doc.name,
+        path: doc.path,
+        encoding: doc.encoding,
+        bom: doc.bom,
+        eol: doc.eol,
+        content: doc.content,
+      })
+      navigator.sendBeacon('/api/ai-notepad/autosave', new Blob([body], { type: 'application/json' }))
+    }
+  } catch {}
+}
+
 if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
-  window.addEventListener('beforeunload', () => saveSessionNow())
+  window.addEventListener('beforeunload', () => {
+    saveSessionNow()
+    flushDirtyAutosaves()
+  })
 }
 
 export function subscribe(fn) {
@@ -1508,6 +1530,7 @@ export function closeDoc(id) {
   const doc = state.docs.find(item => item.id === id)
   if (!doc) return
   if (doc.dirty && !window.confirm(`“${doc.name}” 有未保存的修改，确定关闭吗？`)) return
+  clearAutosave(id)
   const rest = state.docs.filter(item => item.id !== id)
   if (rest.length === 0) {
     const fresh = newDoc()
@@ -1581,49 +1604,83 @@ async function applySessionAutosave(doc, entry) {
   return updated?.doc || doc
 }
 
+function applyRestoredPosition(doc, item) {
+  if (item?.cursor && Number.isFinite(Number(item.cursor.line))) {
+    doc.cursor = {
+      line: Math.max(1, Number(item.cursor.line)),
+      column: Math.max(1, Number(item.cursor.column) || 1),
+    }
+  }
+  doc.scrollTop = Math.max(0, Number(item?.scrollTop) || 0)
+  doc.anchorLine = Math.max(1, Number(item?.anchorLine) || 1)
+}
+
+async function restoreAutosaveAsTab(entry) {
+  if (entry.path) {
+    const opened = await openPath(entry.path, { restore: true })
+    if (opened) {
+      await applySessionAutosave(opened, entry)
+      return opened
+    }
+  }
+  const content = await readSessionAutosave(entry)
+  if (content === '') {
+    consumeSessionAutosave(entry)
+    return null
+  }
+  const doc = newDoc(entry.name || undefined)
+  Object.assign(doc, {
+    content,
+    savedContent: '',
+    dirty: true,
+    encoding: entry.encoding || doc.encoding,
+    bom: entry.bom === true,
+    eol: entry.eol === '\r\n' ? '\r\n' : doc.eol,
+    size: content.length,
+    preview: false,
+  })
+  state.docs = state.docs.concat(doc)
+  emit({ docs: state.docs })
+  consumeSessionAutosave(entry)
+  return doc
+}
+
 export async function restoreSession() {
   const saved = readSession()
-  if (!saved || saved.docs.length === 0) {
-    state.autosaveOpen = state.autosaves.length > 0
-    emit({ autosaveOpen: state.autosaveOpen })
-    return []
-  }
-  const blankOnly = state.docs.length === 1 &&
+  const savedDocs = saved && Array.isArray(saved.docs) ? saved.docs : []
+  const blankOnly = savedDocs.length > 0 && state.docs.length === 1 &&
     !state.docs[0].path && !state.docs[0].dirty && !state.docs[0].content
   if (blankOnly) {
     state.docs = []
     state.activeId = null
   }
   const restoredById = new Map()
-  for (const item of saved.docs.slice(0, 20)) {
+  for (const item of savedDocs) {
     const entry = sessionAutosaveFor(item)
     if (!item.path) {
-      if (!entry) continue
+      if (!entry) {
+        const doc = newDoc(item.name || undefined)
+        doc.preview = false
+        applyRestoredPosition(doc, item)
+        state.docs = state.docs.concat(doc)
+        restoredById.set(item.id, doc)
+        emit({ docs: state.docs })
+        continue
+      }
       try {
         const content = await readSessionAutosave(entry)
-        if (content === '') {
-          consumeSessionAutosave(entry)
-          continue
-        }
         const doc = newDoc(item.name || entry.name)
         Object.assign(doc, {
           content,
           savedContent: '',
-          dirty: true,
+          dirty: content !== '',
           encoding: entry.encoding || doc.encoding,
           bom: entry.bom === true,
           eol: entry.eol === '\r\n' ? '\r\n' : doc.eol,
           size: content.length,
           preview: false,
         })
-        if (item.cursor && Number.isFinite(Number(item.cursor.line))) {
-          doc.cursor = {
-            line: Math.max(1, Number(item.cursor.line)),
-            column: Math.max(1, Number(item.cursor.column) || 1),
-          }
-        }
-        doc.scrollTop = Math.max(0, Number(item.scrollTop) || 0)
-        doc.anchorLine = Math.max(1, Number(item.anchorLine) || 1)
+        applyRestoredPosition(doc, item)
         state.docs = state.docs.concat(doc)
         restoredById.set(item.id, doc)
         consumeSessionAutosave(entry)
@@ -1638,25 +1695,40 @@ export async function restoreSession() {
       try { await applySessionAutosave(doc, entry) } catch {}
     }
     doc.preview = item.preview === true && !!previewKind(doc)
-    if (item.cursor && Number.isFinite(Number(item.cursor.line))) {
-      doc.cursor = {
-        line: Math.max(1, Number(item.cursor.line)),
-        column: Math.max(1, Number(item.cursor.column) || 1),
-      }
-    }
-    doc.scrollTop = Math.max(0, Number(item.scrollTop) || 0)
-    doc.anchorLine = Math.max(1, Number(item.anchorLine) || 1)
+    applyRestoredPosition(doc, item)
     restoredById.set(item.id, doc)
   }
-  if (state.docs.length === 0) {
-    ensureInitialDoc()
+
+  // Every surviving autosave is an open tab. Restore the newest entry per path
+  // and deduplicate against tabs restored from the saved session, so recovery
+  // never waits for a user decision and never opens duplicate tabs for one file.
+  const orphanEntries = [...state.autosaves].sort((a, b) => (Number(b.updatedAt) || 0) - (Number(a.updatedAt) || 0))
+  const handledPaths = new Set()
+  for (const entry of orphanEntries) {
+    if (!state.autosaves.some(item => item.id === entry.id)) continue
+    if (entry.path) {
+      const key = String(entry.path).replace(/\//g, '\\').toLowerCase()
+      if (handledPaths.has(key)) {
+        consumeSessionAutosave(entry)
+        continue
+      }
+      handledPaths.add(key)
+      const existing = state.docs.find(doc => doc.path && samePath(doc.path, entry.path))
+      if (existing) {
+        try { await applySessionAutosave(existing, entry) } catch {}
+        continue
+      }
+    }
+    try { await restoreAutosaveAsTab(entry) } catch {}
   }
-  const active = (saved.activeId && restoredById.get(saved.activeId)) ||
-    (saved.activePath && state.docs.find(doc => doc.path && samePath(doc.path, saved.activePath))) ||
+
+  if (state.docs.length === 0) ensureInitialDoc()
+  const active = (saved?.activeId && restoredById.get(saved.activeId)) ||
+    (saved?.activePath && state.docs.find(doc => doc.path && samePath(doc.path, saved.activePath))) ||
     state.docs.find(doc => doc.path) ||
     state.docs[0]
-  state.autosaveOpen = state.autosaves.length > 0
-  emit({ activeId: active ? active.id : state.activeId, review: null, autosaveOpen: state.autosaveOpen })
+  state.autosaveOpen = false
+  emit({ activeId: active ? active.id : state.activeId, review: null, autosaveOpen: false })
   return state.docs
 }
 
@@ -2451,11 +2523,11 @@ export async function loadHostStatus() {
   }
 }
 
-export async function loadAutosaves({ prompt = true } = {}) {
+export async function loadAutosaves() {
   try {
     const result = await api('/autosave', { action: 'list' })
     state.autosaves = (Array.isArray(result.entries) ? result.entries : []).filter(item => Number(item.size) > 0)
-    state.autosaveOpen = prompt && state.autosaves.length > 0
+    state.autosaveOpen = false
     emit({})
   } catch {
     return []

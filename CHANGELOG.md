@@ -2,6 +2,14 @@
 
 All notable changes to AI Notepad are documented here.
 
+## 1.6.0 — 2026-12-27
+
+- Every open tab — clean files, dirty files, and untitled drafts — is now restored automatically as an open tab after restart.
+- Removed the recovery prompt entirely. Orphan autosave entries from a crash are opened silently as dirty tabs.
+- Session metadata stores only small tab descriptors (id/name/path/cursor/scroll); file content is never written to localStorage. Dirty/untitled content uses the debounced host autosave store.
+- Removed autosave count/size pruning and per-save pruning scans, so open tabs are not deleted just because many tabs are open; closing a tab explicitly drops its snapshot.
+- Closing the page now also flushes dirty tab snapshots with a same-origin beacon, reducing the window for losing changes made in the last debounce interval.
+
 ## 1.5.2 — 2026-12-21
 
 - Search now waits for Chinese/Japanese/Korean IME composition to finish before searching, so pinyin/intermediate letters no longer trigger transient searches.

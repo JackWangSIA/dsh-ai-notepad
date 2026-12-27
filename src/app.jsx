@@ -1415,7 +1415,7 @@ function NotepadAppInner() {
     ensureInitialDoc()
     loadHostStatus().then(async () => {
       loadFonts()
-      await loadAutosaves({ prompt: false })
+      await loadAutosaves()
       await restoreSession()
     })
     const current = activeDoc()
@@ -1523,7 +1523,6 @@ function NotepadAppInner() {
     state.settingsOpen ? h(SettingsModal) : null,
     state.aboutOpen ? h(AboutModal) : null,
     state.associationOpen ? h(AssociationModal) : null,
-    state.autosaveOpen ? h(AutosaveModal) : null,
     state.toast ? h('div', { className: 'np-toast ' + (state.toast.kind || '') }, state.toast.text) : null,
   )
 }

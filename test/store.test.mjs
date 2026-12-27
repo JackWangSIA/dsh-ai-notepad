@@ -398,18 +398,61 @@ test('dirty session documents restore without opening the autosave prompt', asyn
   }
 })
 
-test('autosaves outside the saved session still prompt for recovery', async () => {
+test('autosaves outside the saved session are restored as open tabs without a prompt', async () => {
+  const originalFetch = globalThis.fetch
+  globalThis.fetch = async (url, init) => {
+    const body = init?.body ? JSON.parse(init.body) : null
+    if (String(url).endsWith('/autosave') && body?.action === 'read') {
+      return new Response(JSON.stringify({ ok: true, content: 'lost draft content' }), {
+        status: 200,
+        headers: { 'content-type': 'application/json' },
+      })
+    }
+    return new Response(JSON.stringify({ ok: true }), {
+      status: 200,
+      headers: { 'content-type': 'application/json' },
+    })
+  }
   try {
     store.getState().docs = []
     store.getState().activeId = null
-    store.getState().autosaves = [{ id: 'doc-unmatched-crash', name: 'lost.md', size: 12, updatedAt: Date.now() }]
+    store.getState().autosaves = [{ id: 'doc-unmatched-crash', name: 'lost.md', size: 18, updatedAt: Date.now() }]
     store.getState().autosaveOpen = false
     stored.delete('dsh.ai-notepad.session.v1')
     await store.restoreSession()
-    assert.equal(store.getState().autosaveOpen, true)
+    const doc = store.activeDoc()
+    assert.equal(doc?.name, 'lost.md')
+    assert.equal(doc?.content, 'lost draft content')
+    assert.equal(doc?.dirty, true)
+    assert.equal(store.getState().autosaveOpen, false)
+    assert.equal(store.getState().autosaves.length, 0)
   } finally {
+    store.getState().host = null
     store.getState().autosaves = []
     store.getState().autosaveOpen = false
+    globalThis.fetch = originalFetch
+  }
+})
+
+test('session metadata keeps every open tab including clean untitled tabs', async () => {
+  try {
+    store.getState().host = { platform: 'win32' }
+    store.getState().docs = []
+    store.getState().activeId = null
+    store.newFile()
+    const first = store.activeDoc()
+    store.updateDocContent(first.id, 'unsaved draft', null, null, { line: 1, column: 1 })
+    store.newFile()
+    await new Promise(resolve => setTimeout(resolve, 450))
+    const saved = JSON.parse(stored.get('dsh.ai-notepad.session.v1'))
+    assert.equal(saved.docs.length, 2)
+    assert.equal(saved.docs.some(item => item.path === null && item.name), true)
+    assert.equal(saved.docs.some(item => 'content' in item), false)
+  } finally {
+    store.getState().host = null
+    store.getState().docs = []
+    store.getState().activeId = null
+    stored.delete('dsh.ai-notepad.session.v1')
   }
 })
 
